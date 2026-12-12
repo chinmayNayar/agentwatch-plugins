@@ -158,9 +158,34 @@ wait_for() {
   done
 }
 
+# stat_sig: size, mtime and inode, to notice a replaced or edited binary cheaply.
+stat_sig() {
+  stat -c '%s %Y %i' "$1" 2>/dev/null || stat -f '%z %m %i' "$1" 2>/dev/null
+}
+
+# verified: the binary still matches the pinned SHA-256. It is re-hashed only
+# when its size, mtime or inode changed since the last good check, so a hook
+# normally pays one stat. A mismatch removes the binary (the next call
+# downloads the pinned one again) and the caller falls back as if missing.
+verified() {
+  [ -n "${AGENTWATCH_BIN:-}" ] && return 0 # development override: not a pinned asset
+  sig=$(stat_sig "$bin")
+  [ -n "$sig" ] && [ "$(cat "$bindir/.verified" 2>/dev/null)" = "$sig" ] && return 0
+  want=$(grep " $asset\$" "$here/checksums.txt" 2>/dev/null | awk '{print $1}')
+  got=$(sha256_of "$bin")
+  if [ -n "$want" ] && [ "$got" = "$want" ]; then
+    echo "$sig" > "$bindir/.verified" 2>/dev/null
+    return 0
+  fi
+  echo "the binary did not match its pinned checksum and was removed; a fresh copy is being downloaded" > "$errfile"
+  rm -f "$bin" "$bindir/.verified"
+  return 1
+}
+
 first="${1:-}"
 event="${3:-}"
 [ "$first" = "__download" ] && download
+[ -x "$bin" ] && { verified || true; } # a tampered binary is removed here; the block below fetches a fresh one
 
 if [ ! -x "$bin" ] && [ -z "${AGENTWATCH_BIN:-}" ]; then
   case "$first:$event" in

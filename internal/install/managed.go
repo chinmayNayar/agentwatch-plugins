@@ -152,3 +152,7 @@ func CopyBinary(dst string) error {
 	}
 	return os.Rename(tmp, dst)
 }
+
+// AllowUnelevatedForTests lets other packages' tests write machine paths
+// under MachineRoot without root.
+func AllowUnelevatedForTests(on bool) { allowUnelevated = on }

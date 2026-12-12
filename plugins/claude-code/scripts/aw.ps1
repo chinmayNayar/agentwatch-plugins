@@ -76,6 +76,26 @@ $first = if ($args.Count -gt 0) { $args[0] } else { '' }
 $event = if ($args.Count -gt 2) { $args[2] } else { '' }
 if ($first -eq '__download') { Invoke-Download; exit 0 }
 
+# The binary still matches the pinned SHA-256: re-hashed only when its size or
+# write time changed since the last good check. A mismatch removes it, and the
+# block below fetches the pinned one again.
+function Test-Verified {
+  if ($env:AGENTWATCH_BIN) { return $true }
+  $item = Get-Item -LiteralPath $bin -ErrorAction SilentlyContinue
+  if (-not $item) { return $false }
+  $sig = "$($item.Length) $($item.LastWriteTimeUtc.Ticks)"
+  $mark = Join-Path $bindir '.verified'
+  if ((Get-Content -LiteralPath $mark -ErrorAction SilentlyContinue | Select-Object -First 1) -eq $sig) { return $true }
+  $line = Select-String -LiteralPath (Join-Path $here 'checksums.txt') -Pattern (" " + [regex]::Escape($asset) + '$') -ErrorAction SilentlyContinue | Select-Object -First 1
+  $want = if ($line) { ($line.Line -split '\s+')[0] } else { '' }
+  $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $bin).Hash.ToLower()
+  if ($want -and $got -eq $want) { Set-Content -LiteralPath $mark -Value $sig; return $true }
+  Set-Content -LiteralPath $errfile -Value 'the binary did not match its pinned checksum and was removed; a fresh copy is being downloaded'
+  Remove-Item -LiteralPath $bin, $mark -Force -ErrorAction SilentlyContinue
+  return $false
+}
+if (Test-Path -LiteralPath $bin) { [void](Test-Verified) }
+
 if (-not (Test-Path -LiteralPath $bin) -and -not $env:AGENTWATCH_BIN) {
   $budget = 8
   if ($first -eq 'fetch' -or $first -eq 'mcp') { $budget = 90 }
