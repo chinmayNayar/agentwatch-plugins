@@ -37,6 +37,26 @@
    Start a session and run `/agentwatch:doctor`.
 6. Run the manual Cursor checklist (`docs/checklists/cursor-manual.md`).
 
+Every release also gets, with no keys or accounts:
+- Sigstore keyless signatures for each asset (`*.sigstore.json`), verified in the workflow before publishing;
+- a GitHub build provenance attestation;
+- a CycloneDX SBOM.
+
+## Signed binaries (macOS Developer ID, Windows Authenticode)
+
+`sign-platform.yml` (run by hand: `gh workflow run sign-platform.yml -f tag=vX.Y.Z`) signs, and on macOS notarises, the release's binaries. It uploads them as new `...-signed` assets with `SHA256SUMS-signed-*`. **Each job skips itself until its secrets exist.**
+
+**Signing changes the bytes,** so the checksums the plugins pin (taken from the reproducible unsigned build) no longer match a signed binary. When signing is in place, the order is:
+1. Tag and release as today.
+2. Run `sign-platform.yml` for that tag.
+3. Pin `SHA256SUMS-signed-*` in a follow-up patch release.
+4. Point the shims and MDM scripts at the `-signed` asset names.
+
+| Needed | What | Secrets |
+|---|---|---|
+| macOS | An Apple Developer Program membership and a **Developer ID Application** certificate exported as .p12, plus an app-specific password for notarisation | `APPLE_CERT_P12_BASE64`, `APPLE_CERT_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID`, `APPLE_ID`, `APPLE_APP_PASSWORD` |
+| Windows | A code-signing certificate as .pfx (OV or EV), or a cloud signing service, which would need a different signing step | `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` |
+
 ## Tokens
 
 These come only from environment variables or Actions secrets, and are never printed:

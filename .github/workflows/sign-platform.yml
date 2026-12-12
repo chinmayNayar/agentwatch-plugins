@@ -1,0 +1,119 @@
+# Platform code signing for a published release (macOS Developer ID +
+# notarisation, Windows Authenticode). Run by hand for a tag:
+#
+#   gh workflow run sign-platform.yml -f tag=v0.3.0
+#
+# Every job first checks that its signing secrets exist and SKIPS (succeeds
+# without doing anything) when they do not, so this workflow is safe to keep
+# before the certificates are bought.
+#
+# Signing changes the bytes, so signed binaries are uploaded as NEW assets
+# (`...-signed`, plus SHA256SUMS-signed). The plugins keep pinning the
+# unsigned reproducible build until a follow-up release pins the signed
+# checksums (RELEASE.md, "Signed binaries").
+#
+# Secrets (repository Actions secrets; none are created by this repo):
+#   macOS:   APPLE_CERT_P12_BASE64, APPLE_CERT_PASSWORD, APPLE_SIGNING_IDENTITY,
+#            APPLE_TEAM_ID, APPLE_ID, APPLE_APP_PASSWORD
+#   Windows: WINDOWS_CERT_PFX_BASE64, WINDOWS_CERT_PASSWORD
+name: sign-platform
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "release tag to sign, e.g. v0.3.0"
+        required: true
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      P12: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+      P12_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+      IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - name: Signing secrets present?
+        id: ready
+        run: |
+          if [ -n "$P12" ] && [ -n "$P12_PASSWORD" ] && [ -n "$IDENTITY" ] && [ -n "$TEAM_ID" ] && [ -n "$APPLE_ID" ] && [ -n "$APP_PASSWORD" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "macOS signing secrets are not configured: skipped"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Validate tag
+        if: steps.ready.outputs.ok == 'true'
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - name: Sign and notarise
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -eu
+          mkdir work && cd work
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'agentwatch-*-darwin-*'
+          kc="$RUNNER_TEMP/sign.keychain-db"; kcpass=$(openssl rand -hex 16)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kcpass" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kcpass" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpass" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc"
+          rm -f "$RUNNER_TEMP/cert.p12"
+          for f in agentwatch-*-darwin-*; do
+            case "$f" in *.sigstore.json) continue ;; esac
+            cp "$f" "$f-signed"
+            codesign --force --options runtime --timestamp --sign "$IDENTITY" "$f-signed"
+            codesign --verify --strict --verbose=2 "$f-signed"
+            ditto -c -k --keepParent "$f-signed" "$f-signed.zip"
+            xcrun notarytool submit "$f-signed.zip" --apple-id "$APPLE_ID" --team-id "$TEAM_ID" \
+              --password "$APP_PASSWORD" --wait
+            rm -f "$f-signed.zip"
+          done
+          shasum -a 256 -- *-signed > SHA256SUMS-signed-darwin
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" -- *-signed SHA256SUMS-signed-darwin
+          security delete-keychain "$kc"
+
+  windows:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      PFX: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+      PFX_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Signing secrets present?
+        id: ready
+        run: |
+          if ($env:PFX -and $env:PFX_PASSWORD) { "ok=true" >> $env:GITHUB_OUTPUT }
+          else { Write-Output "Windows signing secrets are not configured: skipped"; "ok=false" >> $env:GITHUB_OUTPUT }
+      - name: Sign (Authenticode)
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "bad tag" }
+          New-Item -ItemType Directory work | Out-Null; Set-Location work
+          gh release download $env:TAG -R $env:GITHUB_REPOSITORY -p 'agentwatch-*-windows-*.exe'
+          $pfx = Join-Path $env:RUNNER_TEMP 'cert.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          Get-ChildItem 'agentwatch-*-windows-*.exe' | ForEach-Object {
+            $signed = $_.FullName -replace '\.exe$', '-signed.exe'
+            Copy-Item $_.FullName $signed
+            & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfx /p $env:PFX_PASSWORD $signed
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+            & $signtool.FullName verify /pa $signed
+            if ($LASTEXITCODE -ne 0) { throw "signature does not verify" }
+          }
+          Remove-Item $pfx -Force
+          Get-ChildItem '*-signed.exe' | ForEach-Object { "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 $_).Hash.ToLower(), $_.Name } |
+            Set-Content -Encoding ascii SHA256SUMS-signed-windows
+          gh release upload $env:TAG -R $env:GITHUB_REPOSITORY (Get-ChildItem '*-signed.exe').Name SHA256SUMS-signed-windows
