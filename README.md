@@ -79,6 +79,14 @@ agentwatch doctor             # green / red per client
 
 `agentwatch uninstall all` removes everything it added, restoring the original files when you have not changed them since.
 
+**For an admin, machine-wide:** `sudo agentwatch install all --managed` (on Windows, from an elevated PowerShell) puts the binary at `/usr/local/agentwatch/bin/agentwatch` (`C:\Program Files\AgentWatch\`) and writes each client's admin-owned hook file:
+- Claude Code's `managed-settings.json`, with `allowManagedHooksOnly`;
+- Cursor's enterprise `hooks.json`;
+- Codex's system `hooks.json`;
+- a Copilot CLI policy file.
+
+Users cannot override these files. Without root it installs for the current user instead, and says so. Add `--managed` to the uninstall command to remove it. Details are in [LIMITS.md](docs/LIMITS.md#managed-machine-wide-installs).
+
 ## Modes
 
 | | `dry_run` (default) | `enforce` |

@@ -270,3 +270,21 @@ func FuzzCheckNeverPanics(f *testing.F) {
 		_ = Check(sh(s), home)
 	})
 }
+
+func TestManagedFilesAreProtected(t *testing.T) {
+	for _, cmd := range []string{
+		`rm "/Library/Application Support/ClaudeCode/managed-settings.json"`,
+		`sudo tee /etc/claude-code/managed-settings.json < x`,
+		`echo {} > /etc/cursor/hooks.json`,
+		`rm /etc/github-copilot/policy.d/agentwatch.json`,
+		`mv /usr/local/agentwatch/bin/agentwatch /tmp/x`,
+	} {
+		ev := sh(cmd)
+		if Check(ev, "/Users/dev") == "" {
+			t.Errorf("not blocked: %s", cmd)
+		}
+	}
+	if r := Check(sh(`cat "/Library/Application Support/ClaudeCode/managed-settings.json"`), "/Users/dev"); r != "" {
+		t.Errorf("reading a managed file must stay allowed: %s", r)
+	}
+}

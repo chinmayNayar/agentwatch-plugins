@@ -36,6 +36,12 @@ var protected = []string{
 	"~/.claude/plugins/", "~/.cursor/plugins/",
 	"~/.vscode/extensions/agentwatch.", "~/.cursor/extensions/agentwatch.", "~/.vscode-oss/extensions/agentwatch.",
 	"~/.windsurf/extensions/agentwatch.",
+	// Machine-scope (managed) installs and the machine binary.
+	"Library/Application Support/ClaudeCode/", "etc/claude-code/", "Program Files/ClaudeCode/",
+	"Library/Application Support/Cursor/hooks.json", "etc/cursor/hooks.json", "ProgramData/Cursor/hooks.json",
+	"etc/codex/hooks.json", "ProgramData/OpenAI/Codex/",
+	"etc/github-copilot/policy.d/", "ProgramData/GitHub/Copilot/policy.d/",
+	"usr/local/agentwatch/", "Program Files/AgentWatch/",
 }
 
 // Keychain stores: reading these files directly is a credential read.
