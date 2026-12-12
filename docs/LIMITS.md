@@ -14,6 +14,19 @@ This page lists, per client, where blocking stops. Read it before you rely on `e
 | Codex | **Untested** against a running Codex. Covered by payloads built from Codex's documentation only |
 | GitHub Copilot | **Untested** against a running Copilot. Covered by payloads built from Copilot's documentation only |
 
+## When AgentWatch cannot be reached
+
+The sensor asks preflight for shell, write, network and MCP calls. When preflight times out or
+fails, it first applies the passport's **local rules**: signed by the server (Ed25519), checked
+against a key built into the binary, and ignored (with a `local_rules_invalid` event) if they do not
+verify. They refuse piping a download into a shell, `rm -rf` of `/` or `~`, and commands or writes
+that touch secret files (`.env`, `~/.ssh/*`, cloud credentials, kubeconfig). Anything else follows the
+fail mode (`fail_open` by default).
+
+Limits: a build without a pinned key ignores the rules. **Read-tool reads are not checked by
+local rules** (reads are decided on the machine without asking the server); a shell command that
+reads a secret file is. In `dry_run` a match is recorded, not blocked.
+
 ## Fail-closed needs a settings-file install
 
 - **Fail-closed `enforce`** (a sensor that crashes, hangs or times out blocks the call) needs:

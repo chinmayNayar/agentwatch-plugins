@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/lazyre"
 	"io"
@@ -31,6 +32,7 @@ import (
 	"github.com/chinmayNayar/agentwatch-plugins/internal/client"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/config"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/event"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/localrules"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/policy"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/redact"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/spool"
@@ -163,6 +165,7 @@ type engine struct {
 	clientVersion string
 	spooled       bool
 	timings       map[string]int64 // phase -> µs, for AGENTWATCH_DEBUG_LOG
+	pol           *client.Policy   // the cached passport this call was decided with
 }
 
 func (e *engine) mark(phase string, since time.Time) {
@@ -405,6 +408,7 @@ func (e *engine) preTool() []byte {
 	ev := e.ev
 	t0 := time.Now()
 	pol, age := state.LoadPolicy(e.agent)
+	e.pol = pol
 	// WS1.3: the server's passport may set (or lock) the mode.
 	eff := policy.Effective(e.cfg, pol)
 	e.cfg = policy.WithEffective(e.cfg, pol)
@@ -515,6 +519,11 @@ func (e *engine) askServer(refresh bool) event.Verdict {
 func (e *engine) failure(err error) event.Verdict {
 	if client.StatusOf(err) == 409 {
 		state.Update(e.ev.Client, e.ev.SessionID, func(s *state.Session) { s.Killed = true })
+	}
+	if client.IsUnavailable(err) {
+		if v, ok := e.localRulesVerdict(); ok {
+			return v
+		}
 	}
 	v := policy.FromFailure(e.cfg, err)
 	if v.Source == event.SrcFailMode && client.IsUnavailable(err) {
@@ -758,4 +767,27 @@ func repoTag(cwd string, plain bool) string {
 		return "repo:" + filepath.Base(cwd)
 	}
 	return "repo:" + state.Hash(cwd)[:12]
+}
+
+// localRulesVerdict applies the passport's signed local rules when preflight
+// could not answer (WS1.4). A bundle that does not verify is ignored and
+// reported (at most once an hour).
+func (e *engine) localRulesVerdict() (event.Verdict, bool) {
+	if e.pol == nil || e.pol.LocalRules == nil {
+		return event.Verdict{}, false
+	}
+	rules, err := localrules.Verify(e.pol.LocalRules, localrules.TrustedKeys)
+	if err != nil {
+		if !errors.Is(err, localrules.ErrUntrusted) || localrules.TrustedKeys != "" {
+			if time.Since(state.ReadStamp("local-rules-invalid")) > time.Hour {
+				state.WriteStamp("local-rules-invalid")
+				e.securityEvent("local_rules_invalid", map[string]any{"summary": "the passport's local rules did not verify: " + err.Error()})
+			}
+		}
+		return event.Verdict{}, false
+	}
+	if reason := rules.Match(e.ev, config.UserHome()); reason != "" {
+		return event.Verdict{Decision: event.Deny, Source: event.SrcLocalRules, Reason: reason}, true
+	}
+	return event.Verdict{}, false
 }
