@@ -123,9 +123,12 @@ Code's 600 s default timeout.
   `event_id`; the server ignores an `event_id` it already has for that run.
   It retries with backoff (5xx, 429, network) and drops into `dead/` on
   other 4xx. Bounds: 20 MB in total, with no event-count cap. When the spool is
-  full, **new** events are dropped, not old ones: the oldest unsent events
-  are the ones closest to an incident. The drop count is reported in the
-  next heartbeat (`internal/spool/spool.go`).
+  full, the **oldest telemetry** (step reports, heartbeats) is dropped first;
+  sensor security events are never dropped to make room for telemetry and
+  have 2 MB of extra room. Room is made only under the flusher lock; if a
+  flusher is sending, the new telemetry line is dropped instead. Every drop
+  is counted and the count goes out in the next heartbeat
+  (`internal/spool/spool.go`).
 - Claude Code reporting hooks (UserPromptSubmit, PostToolUse,
   PostToolUseFailure, Stop, SubagentStop, PreCompact) are `async: true`.
   `Notification` is not registered. In `-p`

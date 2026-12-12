@@ -2,8 +2,10 @@ package spool
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -67,24 +69,117 @@ func TestPermanentFailuresGoToDead(t *testing.T) {
 	}
 }
 
-func TestFullSpoolDropsNewAndCounts(t *testing.T) {
+// Spool full: the oldest telemetry is dropped first, sensor security events
+// are kept, and every drop is counted for the heartbeat.
+func TestFullSpoolDropsOldestTelemetryFirstAndCounts(t *testing.T) {
 	old := MaxBytes
 	MaxBytes = 600
 	defer func() { MaxBytes = old }()
 	s := New(t.TempDir())
-	var dropped int
 	for i := 0; i < 20; i++ {
-		if err := s.Append("ingest", body{N: i, ID: NewID()}); err == ErrFull {
-			dropped++
+		if err := s.Append("ingest", body{N: i, ID: NewID()}); err != nil {
+			t.Fatalf("append %d: %v (room should be made by dropping old telemetry)", i, err)
 		}
 	}
-	if dropped == 0 || s.Dropped() != dropped {
-		t.Fatalf("dropped %d counted %d", dropped, s.Dropped())
+	if s.size() > MaxBytes {
+		t.Fatalf("spool grew past the cap: %d", s.size())
+	}
+	ns := ingestNumbers(t, s)
+	if len(ns) == 0 || ns[len(ns)-1] != 19 {
+		t.Fatalf("newest telemetry must be kept; have %v", ns)
+	}
+	if ns[0] == 0 {
+		t.Fatalf("oldest telemetry must go first; have %v", ns)
+	}
+	dropped := s.Dropped()
+	if dropped != 20-len(ns) {
+		t.Fatalf("dropped count %d, want %d", dropped, 20-len(ns))
 	}
 	s.ResetDropped(dropped)
 	if s.Dropped() != 0 {
 		t.Fatal("reset failed")
 	}
+}
+
+func TestFullSpoolKeepsSecurityEvents(t *testing.T) {
+	old := MaxBytes
+	MaxBytes = 600
+	defer func() { MaxBytes = old }()
+	s := New(t.TempDir())
+	if err := s.Append("event", body{N: -1, ID: NewID()}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 20; i++ {
+		_ = s.Append("ingest", body{N: i, ID: NewID()})
+	}
+	if err := s.Append("event", body{N: -2, ID: NewID()}); err != nil {
+		t.Fatalf("a security event must be kept when telemetry fills the spool: %v", err)
+	}
+	evs := typeCount(t, s, "event")
+	if evs != 2 {
+		t.Fatalf("security events kept: %d, want 2", evs)
+	}
+}
+
+func TestFullSpoolWhileFlusherRunsDropsTheNewTelemetry(t *testing.T) {
+	old := MaxBytes
+	MaxBytes = 600
+	defer func() { MaxBytes = old }()
+	s := New(t.TempDir())
+	for i := 0; i < 20; i++ {
+		_ = s.Append("ingest", body{N: i, ID: NewID()})
+	}
+	unlock, ok := s.Lock() // a flusher is sending: segments must not be rewritten under it
+	if !ok {
+		t.Fatal("lock")
+	}
+	defer unlock()
+	before := s.Dropped()
+	if err := s.Append("ingest", body{N: 99, ID: NewID()}); err != ErrFull {
+		t.Fatalf("want ErrFull while the flusher holds the lock, got %v", err)
+	}
+	if s.Dropped() != before+1 {
+		t.Fatal("the drop must be counted")
+	}
+}
+
+func allRecords(t *testing.T, s *Spool) []Record {
+	t.Helper()
+	var out []Record
+	for _, f := range s.files(true) {
+		lines, _ := readLines(f)
+		for _, l := range lines {
+			var r Record
+			if json.Unmarshal(l, &r) == nil {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+func ingestNumbers(t *testing.T, s *Spool) []int {
+	var ns []int
+	for _, r := range allRecords(t, s) {
+		if r.Type != "ingest" {
+			continue
+		}
+		var b body
+		_ = json.Unmarshal(r.Body, &b)
+		ns = append(ns, b.N)
+	}
+	sort.Ints(ns)
+	return ns
+}
+
+func typeCount(t *testing.T, s *Spool, typ string) int {
+	n := 0
+	for _, r := range allRecords(t, s) {
+		if r.Type == typ {
+			n++
+		}
+	}
+	return n
 }
 
 func TestOneFlusherAtATime(t *testing.T) {

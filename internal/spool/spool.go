@@ -11,9 +11,12 @@
 //	dropped        count of lines dropped because the spool was full
 //	.lock          held by the one running flusher
 //
-// Bounds: MaxBytes in total. When full, new lines are dropped (not old ones:
-// the oldest unsent events are the ones closest to an incident) and counted;
-// the count is reported in the next heartbeat.
+// Bounds: MaxBytes in total. When full, the oldest telemetry lines (ingest,
+// heartbeat) are dropped to make room; sensor security events ("event") are
+// never dropped for telemetry and may use EventReserve above the cap. Room is
+// made only under the flusher lock, so a send in progress is never rewritten;
+// if the lock is busy, the new telemetry line is dropped instead. Every drop
+// is counted, and the count goes out in the next heartbeat.
 package spool
 
 import (
@@ -35,8 +38,11 @@ import (
 
 var (
 	MaxBytes int64 = 20 << 20
-	MaxLine        = 256 << 10
-	lockTTL        = 2 * time.Minute
+	// EventReserve is extra room for sensor security events once telemetry has
+	// filled the spool (they are few and small, and must not be lost).
+	EventReserve int64 = 2 << 20
+	MaxLine            = 256 << 10
+	lockTTL            = 2 * time.Minute
 )
 
 // Record is one queued item.
@@ -84,9 +90,15 @@ func (s *Spool) Append(typ string, body any) error {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err
 	}
-	if s.size()+int64(len(line))+1 > MaxBytes {
-		s.addDropped(1)
-		return ErrFull
+	need := int64(len(line)) + 1
+	if s.size()+need > MaxBytes {
+		if n := s.dropOldestTelemetry(s.size() + need - MaxBytes); n > 0 {
+			s.addDropped(n)
+		}
+		if size := s.size(); size+need > MaxBytes && (typ != "event" || size+need > MaxBytes+EventReserve) {
+			s.addDropped(1)
+			return ErrFull
+		}
 	}
 	f, err := os.OpenFile(filepath.Join(s.Dir, "active.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
@@ -322,4 +334,56 @@ func writeLines(path string, lines [][]byte) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// dropOldestTelemetry removes the oldest non-event lines until at least
+// excess bytes are freed. It works only under the flusher lock (so it never
+// rewrites a segment a flusher is sending) and first rotates active.jsonl
+// into a segment, as the flusher does. Returns the number of lines dropped.
+func (s *Spool) dropOldestTelemetry(excess int64) int {
+	unlock, ok := s.Lock()
+	if !ok {
+		return 0
+	}
+	defer unlock()
+	active := filepath.Join(s.Dir, "active.jsonl")
+	if info, err := os.Stat(active); err == nil && info.Size() > 0 {
+		_ = os.Rename(active, filepath.Join(s.Dir, fmt.Sprintf("seg-%020d.jsonl", time.Now().UnixNano())))
+	}
+	var freed int64
+	dropped := 0
+	for _, f := range s.files(false) {
+		if freed >= excess {
+			break
+		}
+		lines, err := readLines(f)
+		if err != nil {
+			continue
+		}
+		keep := lines[:0:0]
+		for _, l := range lines {
+			if freed < excess && !isEvent(l) {
+				freed += int64(len(l)) + 1
+				dropped++
+				continue
+			}
+			keep = append(keep, l)
+		}
+		if len(keep) == len(lines) {
+			continue
+		}
+		if len(keep) == 0 {
+			_ = os.Remove(f)
+		} else {
+			_ = writeLines(f, keep)
+		}
+	}
+	return dropped
+}
+
+func isEvent(line []byte) bool {
+	var r struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal(line, &r) == nil && r.Type == "event"
 }

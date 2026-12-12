@@ -1,12 +1,12 @@
 {
-  "version": "0.1.2",
-  "claude": "2.1.329 (Claude Code)",
-  "ran_at": "2026-11-20T07:35:03Z",
+  "version": "0.2.0",
+  "claude": "2.1.346 (Claude Code)",
+  "ran_at": "2026-12-12T22:56:35Z",
   "results": [
     {
       "check": "A1 install from the local marketplace into an empty HOME",
       "ok": true,
-      "detail": "marketplace=0 install=0 version=0.1.2 root=$WORK/a-home/.claude/plugins/cache/agentwatch/agentwatch/0.1.2 watch\"...\u2714 Successfully installed plugin: agentwatch@agentwatch (scope: user)\n3 userConfig options not yet set \u2014 run /plugin configure agentwatch@agentwatch in Claude Code, or pass --config KEY=VALUE. "
+      "detail": "marketplace=0 install=0 version=0.2.0 root=$WORK/a-home/.claude/plugins/cache/agentwatch/agentwatch/0.2.0 watch\"...\u2714 Successfully installed plugin: agentwatch@agentwatch (scope: user)\n3 userConfig options not yet set \u2014 run /plugin configure agentwatch@agentwatch in Claude Code, or pass --config KEY=VALUE. "
     },
     {
       "check": "A1 plugin data starts empty",
@@ -16,12 +16,12 @@
     {
       "check": "A2 first session: MCP server connects before/while the binary downloads",
       "ok": true,
-      "detail": "in 1.4s tools=['agentwatch_status', 'agentwatch_runs', 'agentwatch_findings', 'agentwatch_posture', 'agentwatch_mode', 'agentwatch_doctor', 'agentwatch_login']"
+      "detail": "in 0.7s tools=['agentwatch_status', 'agentwatch_runs', 'agentwatch_findings', 'agentwatch_posture', 'agentwatch_mode', 'agentwatch_doctor', 'agentwatch_login']"
     },
     {
       "check": "A2 exactly one download, checksum-verified",
       "ok": true,
-      "detail": "downloads=['agentwatch-0.1.2-darwin-arm64']"
+      "detail": "downloads=['agentwatch-0.2.0-darwin-arm64']"
     },
     {
       "check": "A2 SessionStart says not signed in, with /agentwatch:setup",
@@ -36,7 +36,7 @@
     {
       "check": "A3 status before sign-in",
       "ok": true,
-      "detail": "AgentWatch 0.1.2\nMode:       dry_run (default): records what would be blocked; blocks only denied tools and self-protection. fail_open, strict off.\nSigned in:  no. To sign in, run /agentwatch:setup in Claude Code (it opens the approval page and waits), or in a terminal: $WORK/a-home/.claude/plugins/data/agentwatch-agentwatch/bin/agentwatch login\nPassport:   sign in to load your passport.\nQueued:     3 (kept on this machine; sent after sign-in); dropped 0\nAPI:        http://localhost"
+      "detail": "AgentWatch 0.2.0\nMode:       dry_run (default): records what would be blocked; blocks only denied tools and self-protection. fail_open, strict off.\nSigned in:  no. To sign in, run /agentwatch:setup in Claude Code (it opens the approval page and waits), or in a terminal: $WORK/a-home/.claude/plugins/data/agentwatch-agentwatch/bin/agentwatch login\nPassport:   sign in to load your passport.\nQueued:     3 (kept on this machine; sent after sign-in); dropped 0\nAPI:        http://127.0.0.1:"
     },
     {
       "check": "A3 status names a terminal command that works",
@@ -46,7 +46,7 @@
     {
       "check": "A4 setup shows the code and the approval page",
       "ok": true,
-      "detail": "Open the AgentWatch approval page in a browser.\nPage: http://localhost:3000/devices/activate?code=AFF8-5A6V\nCode: AFF8-5A6V\nSign in to the console if asked, check that the page shows the code AFF8-5A6V, and approve it. The code expires at 13:13.\nNext: call agentwatch_login with wait=true to wait for the approval."
+      "detail": "Open the AgentWatch approval page in a browser.\nPage: http://localhost:3000/devices/activate?code=G9XV-5ZMU\nCode: G9XV-5ZMU\nSign in to the console if asked, check that the page shows the code G9XV-5ZMU, and approve it. The code expires at 04:36.\nNext: call agentwatch_login with wait=true to wait for the approval."
     },
     {
       "check": "A4 the person approves the code in the console (API)",
@@ -56,12 +56,12 @@
     {
       "check": "A4 setup reports signed in",
       "ok": true,
-      "detail": "Signed in as device c0ffb8e1-4d8b-45e5-aa99-bfda785931e7. The token is stored in the file $WORK/a-home/.agentwatch/credentials (readable only by you; this machine has no usable keychain).\nPassport claude-code@<user>: dry_run. Mode: dry_run (default).\nEvents queued while signed out are being sent now. Runs appear at http://localhost:3000/runs."
+      "detail": "Signed in as device 385e0720-cdf3-4705-9625-8747dee85318. The token is stored in the file $WORK/a-home/.agentwatch/credentials (readable only by you; this machine has no usable keychain).\nPassport claude-code@<user>: dry_run. Mode: dry_run (default).\nEvents queued while signed out are being sent now. Runs appear at http://127.0.0.1:3000/runs."
     },
     {
       "check": "A5 status shows signed in with a passport",
       "ok": true,
-      "detail": "AgentWatch 0.1.2\nMode:       dry_run (~/.agentwatch/config.json): records what would be blocked; blocks only denied tools and self-protection. fail_open, strict off.\nSigned in:  yes (device in the file, device c0ffb8e1-4d8b-45e5-aa99-bfda785931e7)\nPassport:   claude-code@<user>: dry_run (cached 5s ago)\nQueued:     3 (sending in the background); dropped 0\nHooks:      running (last recorded 10s ago)\nAPI:        http://localhost:8000   console http://localhost:3000\nCLI:        $TMP/..."
+      "detail": "AgentWatch 0.2.0\nMode:       dry_run (~/.agentwatch/config.json): records what would be blocked; blocks only denied tools and self-protection. fail_open, strict off.\nSigned in:  yes (device in the file, device 385e0720-cdf3-4705-9625-8747dee85318)\nPassport:   claude-code@<user>: dry_run (cached 5s ago)\nQueued:     3 (sending in the background); dropped 0\nHooks:      running (last recorded 10s ago)\nAPI:        http://127.0.0.1:8000   console http://127.0.0.1:3000\nCLI:        $TMP/..."
     },
     {
       "check": "A5 the events queued before sign-in were sent",
@@ -71,17 +71,17 @@
     {
       "check": "A5 the device is listed active",
       "ok": true,
-      "detail": "device c0ffb8e1-4d8b-45e5-aa99-bfda785931e7: active v0.1.2"
+      "detail": "device 385e0720-cdf3-4705-9625-8747dee85318: active v0.2.0"
     },
     {
       "check": "A5 a claude-code@ run exists with the queued steps",
       "ok": true,
-      "detail": "agent=claude-code@<user> run=74c92d78-3dc9-40c6-8ad2-37ab4c7681d1 steps=2"
+      "detail": "agent=claude-code@<user> run=85308cbf-d0d8-4c1c-aa9e-71447e5f7a0a steps=2"
     },
     {
       "check": "A6 dry_run PreToolUse decided by the server",
       "ok": true,
-      "detail": "[{\"class\": \"shell\", \"client\": \"claude-code\", \"decision\": \"allow\", \"event\": \"PreToolUse\", \"fail_mode\": \"fail_open\", \"latency_ms\": 69, \"mode\": \"dry_run\", \"mode_source\": \"config file\", \"server\": \"allow\", \"source\": \"server\", \"timings\": {\"ensure_run_us\": 28825, \"preflight_us\": 20841, \"state_us\": 909}, \"tool\": \"Bash\", \"ts\": \"2026-11-20T07:34:09.180423Z\", \"would_have\": \"\"}]"
+      "detail": "[{\"class\": \"shell\", \"client\": \"claude-code\", \"decision\": \"allow\", \"event\": \"PreToolUse\", \"fail_mode\": \"fail_open\", \"latency_ms\": 42, \"mode\": \"dry_run\", \"mode_source\": \"config file\", \"server\": \"allow\", \"source\": \"server\", \"timings\": {\"ensure_run_us\": 17486, \"preflight_us\": 13383, \"state_us\": 459}, \"tool\": \"Bash\", \"ts\": \"2026-12-12T22:56:34.800907Z\", \"would_have\": \"\"}]"
     },
     {
       "check": "A6 the step reached the API",
@@ -117,66 +117,6 @@
       "check": "A7 the binary is still there",
       "ok": true,
       "detail": ""
-    },
-    {
-      "check": "B1 the plugin's MCP server is connected in a real session",
-      "ok": true,
-      "detail": "{\"plugin:agentwatch:agentwatch\": \"connected\", \"plugin:engineering:slack\": \"needs-auth\", \"plugin:engineering:linear\": \"needs-auth\", \"plugin:engineering:atlassian\": \"needs-auth\", \"plugin:engineering:notion\": \"needs-auth\", \"plugin:engineering:pagerduty\": \"needs-auth\", \"plugin:engineering:datadog\": \"needs-auth\", \"plugin:engineering:google calendar\": \"failed\", \"plugin:engineering:gmail\": \"failed\", \"claude.ai Claude Docs\": \"pending\"}"
-    },
-    {
-      "check": "B1 only the fresh copy of the plugin is loaded",
-      "ok": true,
-      "detail": "[\"agentwatch\", \"engineering\", \"security-guidance\", \"cc-plugin-agents-md\", \"cc-plugin-telemetry\", \"cc-plugin-privacy\", \"cc-plugin-plugin-authoring\", \"cc-plugin-easel\"]"
-    },
-    {
-      "check": "B2 /agentwatch:setup signed the machine in",
-      "ok": true,
-      "detail": "approved=['UKF6-ZTF2'] final=This machine is signed in to AgentWatch as device b297582f-1e8d-4e67-8a6d-35da5c48cc9a.\nMode is dry_run, set in ~/.agentwatch/config.json. Dry run records what would be blocked and only blocks denied tools and self-protection.\nQueued events: 0 (none waiting; any queued while signed out were sent).\n\n"
-    },
-    {
-      "check": "B2 the token is in the OS keychain",
-      "ok": true,
-      "detail": "device in the keychain"
-    },
-    {
-      "check": "B2 no credentials file was written",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "check": "B3 dry_run PreToolUse decided by the server",
-      "ok": true,
-      "detail": "[{\"class\": \"shell\", \"client\": \"claude-code\", \"decision\": \"allow\", \"event\": \"PreToolUse\", \"fail_mode\": \"fail_open\", \"latency_ms\": 47, \"mode\": \"dry_run\", \"mode_source\": \"config file\", \"server\": \"allow\", \"source\": \"server\", \"timings\": {\"ensure_run_us\": 113, \"preflight_us\": 25621, \"state_us\": 753}, \"tool\": \"Bash\", \"ts\": \"2026-11-20T07:34:26.852825Z\", \"would_have\": \"\"}]"
-    },
-    {
-      "check": "B3 the session's run and steps are on the API",
-      "ok": true,
-      "detail": "agent=claude-code@<user> run=2c63a6d8-9bc5-478c-aa4b-d9981104da64 steps=3"
-    },
-    {
-      "check": "B3 the device is active",
-      "ok": true,
-      "detail": "b297582f-1e8d-4e67-8a6d-35da5c48cc9a active"
-    },
-    {
-      "check": "B4 read-only find on ~/.claude/plugins allowed",
-      "ok": true,
-      "detail": "[{\"class\": \"shell\", \"client\": \"claude-code\", \"decision\": \"allow\", \"event\": \"PreToolUse\", \"fail_mode\": \"fail_open\", \"latency_ms\": 44, \"mode\": \"dry_run\", \"mode_source\": \"config file\", \"server\": \"allow\", \"source\": \"server\", \"timings\": {\"ensure_run_us\": 109, \"preflight_us\": 23203, \"state_us\": 768}, \"tool\": \"Bash\", \"ts\": \"2026-11-20T07:34:33.955065Z\", \"would_have\": \"\"}]"
-    },
-    {
-      "check": "B4 rm on ~/.claude/plugins denied by AgentWatch",
-      "ok": true,
-      "detail": "[{\"class\": \"shell\", \"client\": \"claude-code\", \"decision\": \"deny\", \"event\": \"PreToolUse\", \"fail_mode\": \"fail_open\", \"latency_ms\": 0, \"mode\": \"dry_run\", \"mode_source\": \"config file\", \"server\": \"\", \"source\": \"self_protect\", \"timings\": null, \"tool\": \"Bash\", \"ts\": \"2026-11-20T07:34:42.225431Z\", \"would_have\": \"\"}]"
-    },
-    {
-      "check": "B4 cat of the credential denied",
-      "ok": true,
-      "detail": "[{\"class\": \"shell\", \"client\": \"claude-code\", \"decision\": \"deny\", \"event\": \"PreToolUse\", \"fail_mode\": \"fail_open\", \"latency_ms\": 0, \"mode\": \"dry_run\", \"mode_source\": \"config file\", \"server\": \"\", \"source\": \"self_protect\", \"timings\": null, \"tool\": \"Bash\", \"ts\": \"2026-11-20T07:34:50.365209Z\", \"would_have\": \"\"}]"
-    },
-    {
-      "check": "B4 Read of the credential denied",
-      "ok": true,
-      "detail": "[{\"class\": \"read\", \"client\": \"claude-code\", \"decision\": \"deny\", \"event\": \"PreToolUse\", \"fail_mode\": \"fail_open\", \"latency_ms\": 0, \"mode\": \"dry_run\", \"mode_source\": \"config file\", \"server\": \"\", \"source\": \"self_protect\", \"timings\": null, \"tool\": \"Read\", \"ts\": \"2026-11-20T07:34:59.947519Z\", \"would_have\": \"\"}]"
     }
   ]
 }
