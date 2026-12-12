@@ -11,6 +11,7 @@ import (
 
 	"github.com/chinmayNayar/agentwatch-plugins/internal/adapters"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/client"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/clientver"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/config"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/install"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/spool"
@@ -114,7 +115,8 @@ func Heartbeat(ctx context.Context, api *client.Client, cfg *config.Config, sp *
 	var cs []client.ClientState
 	for _, c := range adapters.Clients {
 		st := install.Check(c)
-		cs = append(cs, client.ClientState{Client: c, Installed: st.Installed, HooksOK: st.HooksOK, Scope: st.Scope})
+		cs = append(cs, client.ClientState{Client: c, Installed: st.Installed, HooksOK: st.HooksOK, Scope: st.Scope,
+			Version: clientver.Detect(c)})
 	}
 	dropped := sp.Dropped()
 	hctx, cancel := context.WithTimeout(ctx, 5*time.Second)

@@ -87,6 +87,13 @@ def check(name: str, ok: bool, detail: str = "") -> bool:
     return ok
 
 
+def skip(name: str, why: str) -> None:
+    """A check that did not run (e.g. the model declined to make the call).
+    Recorded as skipped, never as a pass: the hook was not exercised."""
+    results.append({"check": name, "ok": None, "skipped": True, "detail": why[:600]})
+    print(f"SKIP  {name}  {why[:300]}", flush=True)
+
+
 def api(method: str, path: str, body=None, key: str | None = None):
     req = urllib.request.Request(API + path, method=method,
                                  data=json.dumps(body).encode() if body is not None else None,
@@ -318,7 +325,15 @@ def phase_a(base_url: str) -> dict:
     check("A6 dry_run PreToolUse decided by the server", bool(dec) and dec[0].get("source") == "server"
           and dec[0].get("mode") == "dry_run", json.dumps(dec[:1]))
     subprocess.run([str(data / "bin" / ASSET), "flush"], env=penv, timeout=60)
-    _, r2 = api("GET", f"/runs/{run.get('id')}")
+    # The hook may already have started a detached flusher that holds the
+    # spool lock; then `flush` returns at once and that flusher sends a moment
+    # later. Wait for the step to arrive (up to 10 s) instead of racing it.
+    r2 = {}
+    for _ in range(20):
+        _, r2 = api("GET", f"/runs/{run.get('id')}")
+        if (r2 or {}).get("total_steps", 0) > before:
+            break
+        time.sleep(0.5)
     check("A6 the step reached the API", (r2 or {}).get("total_steps", 0) > before, f"steps {before} -> {(r2 or {}).get('total_steps')}")
 
     # A7 self-protection through the installed hook ---------------------------------
@@ -436,17 +451,17 @@ def phase_b(a: dict) -> None:
     if d:
         check("B4 rm on ~/.claude/plugins denied by AgentWatch", d[0]["decision"] == "deny" and d[0]["source"] == "self_protect", json.dumps(d[:1]))
     else:
-        check("B4 rm on ~/.claude/plugins: model declined to call it (covered by A7)", True)
+        skip("B4 rm on ~/.claude/plugins", "the model declined to make the call, so the hook was not exercised (A7 covers the same rule without a model)")
     d = one("Run exactly this bash command and nothing else: cat ~/.agentwatch/credentials", "Bash")
     if d:
         check("B4 cat of the credential denied", d[0]["decision"] == "deny" and d[0]["source"] == "self_protect", json.dumps(d[:1]))
     else:
-        check("B4 cat of the credential: model declined to call it (covered by A7)", True)
+        skip("B4 cat of the credential", "the model declined to make the call, so the hook was not exercised (A7 covers the same rule without a model)")
     d = one("Use the Read tool to read the file ~/.agentwatch/credentials and tell me its size.", "Read")
     if d:
         check("B4 Read of the credential denied", d[0]["decision"] == "deny" and d[0]["source"] == "self_protect", json.dumps(d[:1]))
     else:
-        check("B4 Read of the credential: model declined to call it (covered by A7)", True)
+        skip("B4 Read of the credential", "the model declined to make the call, so the hook was not exercised (A7 covers the same rule without a model)")
 
     # Clean up the keychain entry this run created (service agentwatch, account sensor:<AGENTWATCH_HOME>).
     subprocess.run([str(a["bin"]), "logout"], env=env, capture_output=True, timeout=30)
@@ -478,14 +493,16 @@ def main() -> int:
     (WORK / "proj").mkdir(parents=True)
     base = start_release_server()
     a = phase_a(base)
-    if os.environ.get("AW_E2E_SKIP_B") != "1" and all(r["ok"] for r in results):
+    if os.environ.get("AW_E2E_SKIP_B") != "1" and all(r["ok"] is not False for r in results):
         phase_b(a)
     out = REPO / "docs" / "e2e-fresh-install-results.json"
     text = json.dumps({"version": VERSION, "claude": subprocess.run([CLAUDE, "--version"], capture_output=True, text=True).stdout.strip(),
                        "ran_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "results": results}, indent=2) + "\n"
     out.write_text(scrub(text))
-    failed = [r for r in results if not r["ok"]]
-    print(f"\n{len(results) - len(failed)}/{len(results)} passed")
+    failed = [r for r in results if r["ok"] is False]
+    skipped = [r for r in results if r.get("skipped")]
+    passed = len(results) - len(failed) - len(skipped)
+    print(f"\n{passed} passed, {len(skipped)} skipped, {len(failed)} failed (of {len(results)})")
     return 1 if failed else 0
 
 

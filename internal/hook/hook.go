@@ -29,6 +29,7 @@ import (
 	"github.com/chinmayNayar/agentwatch-plugins/internal/adapters/common"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/adapters/cursor"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/client"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/clientver"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/config"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/event"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/policy"
@@ -110,6 +111,7 @@ func Run(args []string, o Options) (code int) {
 	e := &engine{cfg: cfg, o: o, ev: ev, agent: cfg.AgentName(ev.Client), sp: spool.New(config.SpoolDir())}
 	if ev.Client == cursor.Name && ev.ClientVersion != "" {
 		e.clientVersion = ev.ClientVersion
+		clientver.Record(ev.Client, ev.ClientVersion)
 	}
 	out = e.handle()
 	writeOut(o.Stdout, out)
