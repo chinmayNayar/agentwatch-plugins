@@ -7,6 +7,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chinmayNayar/agentwatch-plugins/internal/client"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/state"
 )
 
 func TestLinkPutsAgentwatchOnPath(t *testing.T) {
@@ -99,5 +102,39 @@ func TestStatusNeverPrintsEmptyModeSource(t *testing.T) {
 	run([]string{"mode"}, nil, &out, &out)
 	if strings.Contains(out.String(), "()") {
 		t.Errorf("mode: %s", out.String())
+	}
+}
+
+// WS1.3: a locked passport cannot be loosened from the terminal, and `mode`
+// shows the effective mode per agent.
+func TestModeRefusesToLoosenALockedPassport(t *testing.T) {
+	h := t.TempDir()
+	t.Setenv("AGENTWATCH_HOME", filepath.Join(h, ".aw"))
+	t.Setenv("AGENTWATCH_USER_HOME", h)
+	t.Setenv("AGENTWATCH_NO_KEYCHAIN", "1")
+	for _, k := range []string{"AGENTWATCH_API_KEY", "AGENTWATCH_MODE", "CLAUDE_PLUGIN_OPTION_MODE", "AGENTWATCH_FAIL_MODE"} {
+		t.Setenv(k, "")
+	}
+	lock := true
+	state.SavePolicy(&client.Policy{AgentName: "claude-code@dev", PolicyMode: "enforce", EnforceMode: "fail_open", ModeLock: &lock})
+	state.SaveModeState("claude-code@dev", state.ModeState{EffectiveMode: "enforce", EffectiveFailMode: "fail_open",
+		ModeSource: "server passport (locked)"})
+
+	var out, errOut bytes.Buffer
+	if code := run([]string{"mode", "dry_run", "--yes"}, nil, &out, &errOut); code == 0 {
+		t.Fatalf("loosening a locked mode must fail; out=%s err=%s", out.String(), errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "locked") {
+		t.Errorf("should say why: %s", errOut.String())
+	}
+	out.Reset()
+	run([]string{"mode"}, nil, &out, &out)
+	if !strings.Contains(out.String(), "claude-code@dev: enforce") || !strings.Contains(out.String(), "server passport (locked)") {
+		t.Errorf("mode should show the effective mode per agent:\n%s", out.String())
+	}
+	// Tightening is still allowed.
+	errOut.Reset()
+	if code := run([]string{"mode", "enforce", "--yes"}, nil, &out, &errOut); code != 0 {
+		t.Fatalf("tightening must work: %s", errOut.String())
 	}
 }

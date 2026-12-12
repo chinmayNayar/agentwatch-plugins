@@ -38,7 +38,9 @@ import (
 	"github.com/chinmayNayar/agentwatch-plugins/internal/install"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/login"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/mcp"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/state"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/status"
+	"sort"
 )
 
 var commit = "dev"
@@ -440,6 +442,7 @@ func cmdMode(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cfg := config.Load()
 	if target == "" && !*failClosed && !*failOpen && *strict == "" && *timeoutMS == 0 {
 		fmt.Fprintf(stdout, "mode %s (%s), %s, strict %v, preflight timeout %d ms\n", cfg.Mode, cfg.Sources["mode"], cfg.FailMode, cfg.Strict, cfg.PreflightTimeoutMS)
+		printEffectiveModes(stdout)
 		return 0
 	}
 	if target != "" && target != config.ModeDryRun && target != config.ModeEnforce {
@@ -466,6 +469,10 @@ func cmdMode(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if *failOpen {
 		newFail = config.FailOpen
+	}
+	if msg := lockedLoosening(newMode, newFail); msg != "" {
+		fmt.Fprintln(stderr, msg)
+		return 1
 	}
 	tightening := (newMode == config.ModeEnforce && fileCfg.Mode != config.ModeEnforce) ||
 		(newFail == config.FailClosed && fileCfg.FailMode != config.FailClosed)
@@ -611,4 +618,31 @@ func printSignedIn(stdout io.Writer, r *login.Result, cfg *config.Config) {
 	}
 	cmd := config.Command()
 	fmt.Fprintf(stdout, "Next: %s install all   then   %s doctor\n", cmd, cmd)
+}
+
+// printEffectiveModes shows, per agent, the mode the hooks last applied and
+// where it came from (WS1.3: the server's passport can set or lock it).
+func printEffectiveModes(w io.Writer) {
+	ms := state.LoadModeStates()
+	names := make([]string, 0, len(ms))
+	for n := range ms {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		m := ms[n]
+		fmt.Fprintf(w, "  %s: %s, %s (%s)\n", n, m.EffectiveMode, m.EffectiveFailMode, m.ModeSource)
+	}
+}
+
+// lockedLoosening refuses a local change looser than a locked passport.
+func lockedLoosening(newMode, newFail string) string {
+	for _, p := range state.LockedPolicies() {
+		if p.PolicyMode == config.ModeEnforce && newMode != config.ModeEnforce ||
+			p.EnforceMode == config.FailClosed && newFail != config.FailClosed {
+			return fmt.Sprintf("Not changed: %s's mode is locked by your organisation (%s, %s). "+
+				"Ask an AgentWatch admin to change it in the console.", p.AgentName, p.PolicyMode, p.EnforceMode)
+		}
+	}
+	return ""
 }

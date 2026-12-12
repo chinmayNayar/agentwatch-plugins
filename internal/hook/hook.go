@@ -405,6 +405,11 @@ func (e *engine) preTool() []byte {
 	ev := e.ev
 	t0 := time.Now()
 	pol, age := state.LoadPolicy(e.agent)
+	// WS1.3: the server's passport may set (or lock) the mode.
+	eff := policy.Effective(e.cfg, pol)
+	e.cfg = policy.WithEffective(e.cfg, pol)
+	state.SaveModeState(e.agent, state.ModeState{EffectiveMode: eff.Mode, EffectiveFailMode: eff.FailMode,
+		ModeSource: eff.ModeSource, LocalOverrideAttempted: eff.OverrideAttempted})
 	v, needServer := policy.Local(ev, e.cfg, pol, config.UserHome())
 	if needServer {
 		v = e.askServer(pol == nil || age > PolicyMaxAge)

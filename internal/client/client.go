@@ -194,6 +194,9 @@ type Policy struct {
 	Status                 string   `json:"status"`
 	PolicyMode             string   `json:"policy_mode"`
 	EnforceMode            string   `json:"enforce_mode"`
+	// ModeLock (WS1.3): nil from a server that predates server-controlled
+	// mode; the sensor then ignores the server's mode as before.
+	ModeLock               *bool    `json:"mode_lock,omitempty"`
 	AllowedTools           []string `json:"allowed_tools"`
 	DeniedTools            []string `json:"denied_tools"`
 	ApprovalRequiredTools  []string `json:"approval_required_tools"`
@@ -317,6 +320,16 @@ type HeartbeatIn struct {
 	Clients       []ClientState `json:"clients"`
 	SpoolDropped  int           `json:"spool_dropped"`
 	SpoolPending  int           `json:"spool_pending"`
+	Modes         []ModeState   `json:"modes,omitempty"`
+}
+
+// ModeState (WS1.3): the mode applied for one agent and where it came from.
+type ModeState struct {
+	AgentName              string `json:"agent_name"`
+	EffectiveMode          string `json:"effective_mode"`
+	EffectiveFailMode      string `json:"effective_fail_mode"`
+	ModeSource             string `json:"mode_source"`
+	LocalOverrideAttempted bool   `json:"local_override_attempted"`
 }
 
 func (c *Client) Heartbeat(ctx context.Context, in HeartbeatIn) error {
