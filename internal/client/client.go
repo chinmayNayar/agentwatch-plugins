@@ -349,3 +349,10 @@ func (c *Client) PollDeviceToken(ctx context.Context, deviceCode string) (*Devic
 	var out DeviceToken
 	return &out, c.Do(ctx, http.MethodPost, "/devices/token", map[string]string{"device_code": deviceCode}, &out)
 }
+
+// CheckUpdate asks GET /devices/update (WS2.5).
+func (c *Client) CheckUpdate(ctx context.Context, osName, arch, channel, current, deviceID string) (map[string]any, error) {
+	var out map[string]any
+	q := url.Values{"os": {osName}, "arch": {arch}, "channel": {channel}, "current": {current}, "device_id": {deviceID}}
+	return out, c.Do(ctx, http.MethodGet, "/devices/update?"+q.Encode(), nil, &out)
+}

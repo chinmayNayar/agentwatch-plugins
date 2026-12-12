@@ -14,6 +14,12 @@ This page lists, per client, where blocking stops. Read it before you rely on `e
 | Codex | **Untested** against a running Codex. Covered by payloads built from Codex's documentation only |
 | GitHub Copilot | **Untested** against a running Copilot. Covered by payloads built from Copilot's documentation only |
 
+## Updates
+
+- **Plugin and editor-extension installs** update when the plugin or extension does. Each pins one binary version by checksum.
+- **Standalone and machine-wide installs:** `agentwatch update` asks the platform for the newest release on a channel (`stable` or `beta`, with staged rollout). It downloads only over https from GitHub's release hosts and checks the SHA-256 the platform gave. It keeps the previous binary as `<binary>.prev`, and restores it if the new one fails a health check. `agentwatch update --check` only reports.
+- **Nothing updates on its own schedule.** On a managed fleet the MDM script is the update channel: it installs the version it pins. Elsewhere, run `agentwatch update` from cron or your own tooling.
+
 ## Fail-closed needs a settings-file install
 
 - **Fail-closed `enforce`** (a sensor that crashes, hangs or times out blocks the call) needs:
