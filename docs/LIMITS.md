@@ -14,6 +14,23 @@ This page lists, per client, where blocking stops. Read it before you rely on `e
 | Codex | **Untested** against a running Codex. Covered by payloads built from Codex's documentation only |
 | GitHub Copilot | **Untested** against a running Copilot. Covered by payloads built from Copilot's documentation only |
 
+## Managed (machine-wide) installs
+
+`agentwatch install <client> --managed`, run as root or an elevated Administrator, writes:
+
+| Client | File | Lock |
+|---|---|---|
+| Claude Code | macOS `/Library/Application Support/ClaudeCode/managed-settings.json`, Linux `/etc/claude-code/managed-settings.json`, Windows `C:\Program Files\ClaudeCode\managed-settings.json` | `allowManagedHooksOnly: true`: user, project and plugin hooks do not run |
+| Cursor | macOS `/Library/Application Support/Cursor/hooks.json`, Linux `/etc/cursor/hooks.json`, Windows `C:\ProgramData\Cursor\hooks.json` | Enterprise hooks take priority over team, project and user hooks |
+| Codex | `/etc/codex/hooks.json`, Windows `C:\ProgramData\OpenAI\Codex\hooks.json` | `requirements.toml` (`allow_managed_hooks_only`) is **not written**: its location is not confirmed |
+| GitHub Copilot CLI | `/etc/github-copilot/policy.d/agentwatch.json`, Windows `C:\ProgramData\GitHub\Copilot\policy.d\agentwatch.json` | Policy hooks ignore `disableAllHooks` |
+
+- **An existing managed file that isn't valid JSON is refused**, not overwritten, because Claude Code won't start with an invalid managed file.
+- Other vendors' entries are kept, and uninstall restores the original bytes.
+- On macOS and Linux the files are `0644` and root-owned. **On Windows the installer doesn't set ACLs**; the files inherit those of `Program Files` or `ProgramData`.
+- **An administrator on the machine can still edit or remove managed files.** Managed settings protect against users, not admins.
+- Not yet tested against the live clients, except where "Tested so far" says so.
+
 ## Fail-closed needs a settings-file install
 
 - **Fail-closed `enforce`** (a sensor that crashes, hangs or times out blocks the call) needs:

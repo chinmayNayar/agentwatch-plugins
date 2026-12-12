@@ -64,6 +64,8 @@ type Plan struct {
 	Changed bool   `json:"changed"`
 	Warning string `json:"warning,omitempty"`
 	Note    string `json:"note,omitempty"`
+
+	addedLock bool
 }
 
 // Record is kept per install for uninstall and status.
@@ -75,11 +77,15 @@ type Record struct {
 	BackupPath  string `json:"backup_path,omitempty"`
 	AfterSHA256 string `json:"after_sha256"`
 	Exe         string `json:"exe"`
+	AddedLock   bool   `json:"added_lock,omitempty"` // machine scope: we set allowManagedHooksOnly
 }
 
 // HookFile is where a client keeps its hooks.
 func HookFile(clientName, scope, projectDir string) (string, error) {
 	home := config.UserHome()
+	if scope == ScopeMachine {
+		return MachineHookFile(clientName, runtime.GOOS)
+	}
 	if scope == ScopeProject {
 		if projectDir == "" {
 			return "", errors.New("--project needs a project directory")
@@ -133,12 +139,21 @@ func PlanInstall(o Options) (*Plan, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s is not valid JSON (%v); fix or move it first, nothing was changed", path, err)
 	}
+	hadLock := false
+	if v, ok := doc.Get("allowManagedHooksOnly"); ok && v == true {
+		hadLock = true
+	}
 	if err := apply(doc, o); err != nil {
 		return nil, err
 	}
+	if o.Scope == ScopeMachine && o.Client == "claude-code" {
+		// Only managed hooks run: user, project and plugin hooks cannot replace ours.
+		doc.Set("allowManagedHooksOnly", true)
+	}
 	after := doc.Marshal()
 	p := &Plan{Client: o.Client, Scope: o.Scope, Path: path, Exists: exists, Before: string(before),
-		After: string(after), Changed: !bytes.Equal(before, after)}
+		After: string(after), Changed: !bytes.Equal(before, after),
+		addedLock: o.Scope == ScopeMachine && o.Client == "claude-code" && !hadLock}
 	if o.Scope == ScopeProject {
 		p.Warning = "Project scope writes " + path + ", which is usually committed: everyone who clones the repository " +
 			"would run these hooks, with their own AgentWatch credentials or none."
@@ -156,6 +171,9 @@ func Install(o Options) (*Plan, error) {
 	}
 	if o.Exe == "" {
 		return nil, errors.New("no binary path")
+	}
+	if o.Scope == ScopeMachine && !allowUnelevated && !isElevated() {
+		return nil, ErrNotElevated
 	}
 	if o.goos() == runtime.GOOS {
 		if err := writeShims(filepath.Dir(o.Exe)); err != nil {
@@ -185,8 +203,19 @@ func Install(o Options) (*Plan, error) {
 	if info, err := os.Stat(p.Path); err == nil {
 		perm = info.Mode().Perm()
 	}
+	if o.Scope == ScopeMachine {
+		perm = 0o644
+	}
 	if err := config.WriteFileAtomic(p.Path, []byte(p.After), perm); err != nil {
 		return nil, err
+	}
+	if o.Scope == ScopeMachine {
+		if err := tightenMachineFile(p.Path); err != nil {
+			return nil, err
+		}
+		if p.addedLock {
+			rec.AddedLock = true
+		}
 	}
 	rec.AfterSHA256 = sum([]byte(p.After))
 	rec.Exe = o.Exe
@@ -247,7 +276,14 @@ func Uninstall(clientName, scope, projectDir string) (*UninstallResult, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s is not valid JSON; remove the agentwatch entries by hand", path)
 		}
-		if removeOurs(doc, clientName) {
+		removedLock := false
+		if scope == ScopeMachine && rec != nil && rec.AddedLock {
+			if _, ok := doc.Get("allowManagedHooksOnly"); ok {
+				doc.Delete("allowManagedHooksOnly")
+				removedLock = true
+			}
+		}
+		if removeOurs(doc, clientName) || removedLock {
 			info, _ := os.Stat(path)
 			perm := os.FileMode(0o644)
 			if info != nil {
@@ -276,6 +312,7 @@ type Status struct {
 	HooksOK   bool   `json:"hooks_ok"`
 	Path      string `json:"path"`
 	Scope     string `json:"scope"`
+	Locked    bool   `json:"locked,omitempty"` // machine scope: users cannot override it
 	Problem   string `json:"problem,omitempty"`
 }
 

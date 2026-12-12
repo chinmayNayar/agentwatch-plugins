@@ -127,6 +127,19 @@ func Run(newClient func(string, string) *client.Client) Report {
 			}
 			cr.Checks = append(cr.Checks, Check{Name: "hooks", OK: cr.Status == "green", Warn: cr.Status != "green", Detail: d})
 		}
+		if ms := install.CheckMachine(c); ms.Installed {
+			detail := "managed (machine-wide) hooks at " + ms.Path
+			if ms.Locked {
+				detail = "managed+locked: " + ms.Path
+			}
+			if !ms.HooksOK {
+				detail += ": " + ms.Problem
+			}
+			cr.Checks = append(cr.Checks, Check{Name: "managed", OK: ms.HooksOK, Detail: detail})
+			if ms.HooksOK && cr.Status != "red" {
+				cr.Status = "green"
+			}
+		}
 		if c == "codex" && st.HooksOK {
 			cr.Checks = append(cr.Checks, Check{Name: "trust", OK: true, Warn: true,
 				Detail: "Codex runs changed hooks only after you trust them in Codex; doctor cannot see that state"})

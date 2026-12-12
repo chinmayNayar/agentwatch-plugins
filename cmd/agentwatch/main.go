@@ -172,6 +172,7 @@ func cmdInstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	asJSON := fs.Bool("json", false, "machine-readable output")
 	yes := fs.Bool("yes", false, "do not ask")
 	exeFlag := fs.String("exe", "", "binary path the hooks run (default: ~/.agentwatch/bin/agentwatch)")
+	managed := fs.Bool("managed", false, "machine-wide, admin-owned hooks users cannot override (needs sudo / elevated Administrator)")
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "install: name a client (claude-code, cursor, codex, copilot, all)")
 		return 2
@@ -191,6 +192,26 @@ func cmdInstall(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		scope = install.ScopeProject
 		abs, _ := filepath.Abs(*project)
 		*project = abs
+	}
+	if *managed {
+		if *project != "" {
+			fmt.Fprintln(stderr, "--managed and --project cannot be combined")
+			return 2
+		}
+		scope = install.ScopeMachine
+		if !install.Elevated() {
+			fmt.Fprintln(stderr, "--managed needs root (sudo) or an elevated Administrator shell; installing for this user instead.")
+			scope = install.ScopeUser
+		} else if *exeFlag == "" && !*dry {
+			dst := install.MachineBinary(runtime.GOOS)
+			if err := install.CopyBinary(dst); err != nil {
+				fmt.Fprintf(stderr, "could not place the binary at %s: %v\n", dst, err)
+				return 1
+			}
+			*exeFlag = dst
+		} else if *exeFlag == "" {
+			*exeFlag = install.MachineBinary(runtime.GOOS)
+		}
 	}
 	exe := *exeFlag
 	if exe == "" && !*dry {
@@ -283,6 +304,7 @@ func cmdUninstall(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	project := fs.String("project", "", "project directory (for a --project install)")
+	managed := fs.Bool("managed", false, "remove the machine-wide (managed) install; needs sudo / elevated Administrator")
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "uninstall: name a client or all")
 		return 2
@@ -300,6 +322,13 @@ func cmdUninstall(args []string, stdout, stderr io.Writer) int {
 	if *project != "" {
 		scope = install.ScopeProject
 		*project, _ = filepath.Abs(*project)
+	}
+	if *managed {
+		if !install.Elevated() {
+			fmt.Fprintln(stderr, install.ErrNotElevated)
+			return 1
+		}
+		scope = install.ScopeMachine
 	}
 	code := 0
 	for _, c := range clients {
