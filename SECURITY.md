@@ -31,7 +31,14 @@ The AgentWatch service itself (`*.agentwatch.in`) has its own disclosure page: h
 
 ## How releases are protected
 
-- Each binary is built by GitHub Actions from a tag, and listed in `SHA256SUMS` on the release.
-- The plugins pin those checksums in `scripts/checksums.txt` and refuse a binary that does not match.
-- Binaries are not code-signed yet: macOS and Windows may warn on first run of a downloaded binary.
-- The repository is scanned with gitleaks on every push.
+- **Built and listed by CI:** each binary is built by GitHub Actions from a tag, and listed in `SHA256SUMS` on the release.
+- **Pinned by the plugins:** they pin those checksums in `scripts/checksums.txt` and refuse a binary that doesn't match, before every run.
+- **Signed and attested:** every release asset is signed with Sigstore (keyless, tied to this repository's release workflow and tag). The release also carries a build provenance attestation and a CycloneDX SBOM (`agentwatch-sbom.cdx.json`). To verify a download:
+  ```bash
+  cosign verify-blob --bundle agentwatch-<v>-<os>-<arch>.sigstore.json \
+    --certificate-identity https://github.com/chinmayNayar/agentwatch-plugins/.github/workflows/release.yml@refs/tags/v<v> \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com agentwatch-<v>-<os>-<arch>
+  gh attestation verify agentwatch-<v>-<os>-<arch> -R chinmayNayar/agentwatch-plugins
+  ```
+- **Not code-signed for macOS or Windows yet:** those platforms may warn on the first run of a downloaded binary.
+- **Scanned:** the repository is scanned with gitleaks on every push.
