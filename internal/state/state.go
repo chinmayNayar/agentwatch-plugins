@@ -207,3 +207,61 @@ func IsInstalled(client string) bool {
 	_, err := os.Stat(filepath.Join(config.StateDir(), "installed-"+client))
 	return err == nil
 }
+
+// ModeState is the mode the sensor applied for one agent (WS1.3), sent in
+// the heartbeat so the console shows effective vs requested mode.
+type ModeState struct {
+	EffectiveMode          string `json:"effective_mode"`
+	EffectiveFailMode      string `json:"effective_fail_mode"`
+	ModeSource             string `json:"mode_source"`
+	LocalOverrideAttempted bool   `json:"local_override_attempted"`
+	At                     int64  `json:"at"`
+}
+
+func modesPath() string { return filepath.Join(config.StateDir(), "modes.json") }
+
+// LoadModeStates returns the recorded mode per agent.
+func LoadModeStates() map[string]ModeState {
+	m := map[string]ModeState{}
+	if b, err := os.ReadFile(modesPath()); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+// SaveModeState records an agent's mode. It writes only when something
+// changed (or an hour passed), so the hot path is one small read.
+func SaveModeState(agent string, ms ModeState) {
+	if agent == "" {
+		return
+	}
+	m := LoadModeStates()
+	old, ok := m[agent]
+	ms.At = time.Now().UnixMilli()
+	if ok && old.EffectiveMode == ms.EffectiveMode && old.EffectiveFailMode == ms.EffectiveFailMode &&
+		old.ModeSource == ms.ModeSource && old.LocalOverrideAttempted == ms.LocalOverrideAttempted &&
+		time.Since(time.UnixMilli(old.At)) < time.Hour {
+		return
+	}
+	m[agent] = ms
+	b, _ := json.Marshal(m)
+	_ = config.WriteFileAtomic(modesPath(), b, 0o600)
+}
+
+// LockedPolicies returns the cached passports whose mode is locked by the
+// server (WS1.3).
+func LockedPolicies() []*client.Policy {
+	var out []*client.Policy
+	matches, _ := filepath.Glob(filepath.Join(config.StateDir(), "policy-*.json"))
+	for _, f := range matches {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		var p client.Policy
+		if json.Unmarshal(b, &p) == nil && p.ModeLock != nil && *p.ModeLock {
+			out = append(out, &p)
+		}
+	}
+	return out
+}

@@ -92,6 +92,8 @@ agentwatch doctor             # green / red per client
 
 Change it from a terminal, which asks you to confirm: `agentwatch mode enforce [--fail-closed]`. Agents are blocked from running that command.
 
+An AgentWatch admin can also set the mode from the console, and lock it. A locked mode can be made stricter on your machine, but not looser. `agentwatch mode` shows the mode each agent really runs in and where it came from ([DESIGN.md](docs/DESIGN.md)).
+
 **Fail-closed needs a settings-file install.** Here, fail-closed means a sensor that crashes or hangs blocks the call. It needs `agentwatch install claude-code` (or the editor's Connect panel) on Claude Code 2.1.295 or later. The plugin path is fail-open: if the sensor crashes or times out, the call runs. See [LIMITS.md](docs/LIMITS.md#fail-closed-needs-a-settings-file-install).
 
 ## What's here

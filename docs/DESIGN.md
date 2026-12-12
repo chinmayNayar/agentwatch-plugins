@@ -81,9 +81,29 @@ allows, and the server records `would_have_blocked` with the verdict. The
 two exceptions apply in every mode: `denied_tools` (the platform's own rule:
 "denied tools are enforced from the start") and self-protection.
 
+**`allowed_tools` in dry_run:** a tool that is not on the passport's
+`allowed_tools` list is recorded as "would have denied" and runs. Only
+`denied_tools` and self-protection block in dry_run.
+
 **Defaults:** `dry_run` + `fail_open`. `agentwatch mode enforce` and
 `--fail-closed` ask for confirmation on a TTY (or `--yes`), and print what
 will now be blocked.
+
+**Mode set by the server.** An AgentWatch admin can set an agent's mode
+(`policy_mode`, `enforce_mode`) and lock it (`mode_lock`) in the console.
+The sensor reads the passport (cached for 5 s, kept on disk so a restart
+without network uses the last one) and applies:
+
+| Passport | Mode the sensor applies |
+|---|---|
+| No `mode_lock` field (platform without this feature) | the local setting, as before |
+| `mode_lock: false` | a mode you set locally (config file, environment, plugin option); otherwise the passport's |
+| `mode_lock: true` | the stricter of the two: `enforce` over `dry_run`, `fail_closed` over `fail_open` |
+
+With the lock on, a looser local setting is ignored, `agentwatch mode`
+refuses to loosen it, and the heartbeat reports the attempt. An unknown
+server value counts as no opinion. `agentwatch mode` shows the effective
+mode per agent and where it came from.
 
 ## Failure modes (client side)
 

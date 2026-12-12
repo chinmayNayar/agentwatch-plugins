@@ -116,12 +116,20 @@ func Heartbeat(ctx context.Context, api *client.Client, cfg *config.Config, sp *
 		st := install.Check(c)
 		cs = append(cs, client.ClientState{Client: c, Installed: st.Installed, HooksOK: st.HooksOK, Scope: st.Scope})
 	}
+	var modes []client.ModeState
+	for agent, m := range state.LoadModeStates() {
+		if time.Since(time.UnixMilli(m.At)) > 24*time.Hour || len(modes) >= 20 {
+			continue
+		}
+		modes = append(modes, client.ModeState{AgentName: agent, EffectiveMode: m.EffectiveMode,
+			EffectiveFailMode: m.EffectiveFailMode, ModeSource: m.ModeSource, LocalOverrideAttempted: m.LocalOverrideAttempted})
+	}
 	dropped := sp.Dropped()
 	hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	err := api.Heartbeat(hctx, client.HeartbeatIn{
 		DeviceName: cfg.DeviceName, UserLabel: cfg.UserLabel, OS: config.OSArch(), SensorVersion: client.Version,
-		Mode: cfg.Mode, FailMode: cfg.FailMode, Clients: cs, SpoolDropped: dropped, SpoolPending: sp.Pending(),
+		Mode: cfg.Mode, FailMode: cfg.FailMode, Clients: cs, SpoolDropped: dropped, SpoolPending: sp.Pending(), Modes: modes,
 	})
 	if err == nil {
 		state.WriteStamp("heartbeat")
