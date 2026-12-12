@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/chinmayNayar/agentwatch-plugins/internal/localrules"
 )
 
 // Version is set at build time (-ldflags -X).
@@ -189,22 +191,24 @@ func truncate(s string, n int) string {
 
 // Policy is GET /devices/policy.
 type Policy struct {
-	AgentName              string   `json:"agent_name"`
-	PassportID             string   `json:"passport_id"`
-	Status                 string   `json:"status"`
-	PolicyMode             string   `json:"policy_mode"`
-	EnforceMode            string   `json:"enforce_mode"`
+	AgentName   string `json:"agent_name"`
+	PassportID  string `json:"passport_id"`
+	Status      string `json:"status"`
+	PolicyMode  string `json:"policy_mode"`
+	EnforceMode string `json:"enforce_mode"`
 	// ModeLock (WS1.3): nil from a server that predates server-controlled
 	// mode; the sensor then ignores the server's mode as before.
-	ModeLock               *bool    `json:"mode_lock,omitempty"`
-	AllowedTools           []string `json:"allowed_tools"`
-	DeniedTools            []string `json:"denied_tools"`
-	ApprovalRequiredTools  []string `json:"approval_required_tools"`
-	Isolated               bool     `json:"isolated"`
-	ContentCapture         bool     `json:"content_capture"`
-	ContentCaptureApprover string   `json:"content_capture_approved_by"`
-	ETag                   string   `json:"etag"`
-	FetchedAt              int64    `json:"fetched_at,omitempty"`
+	ModeLock *bool `json:"mode_lock,omitempty"`
+	// LocalRules (WS1.4): signed rules applied when preflight cannot answer.
+	LocalRules             *localrules.Bundle `json:"local_rules,omitempty"`
+	AllowedTools           []string           `json:"allowed_tools"`
+	DeniedTools            []string           `json:"denied_tools"`
+	ApprovalRequiredTools  []string           `json:"approval_required_tools"`
+	Isolated               bool               `json:"isolated"`
+	ContentCapture         bool               `json:"content_capture"`
+	ContentCaptureApprover string             `json:"content_capture_approved_by"`
+	ETag                   string             `json:"etag"`
+	FetchedAt              int64              `json:"fetched_at,omitempty"`
 }
 
 func (c *Client) Policy(ctx context.Context, agent string) (*Policy, error) {

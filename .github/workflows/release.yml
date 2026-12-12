@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      LOCAL_RULES_TRUSTED_KEYS: ${{ vars.LOCAL_RULES_TRUSTED_KEYS }}
       OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v4

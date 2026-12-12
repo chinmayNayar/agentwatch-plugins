@@ -78,6 +78,7 @@ const (
 	SrcSelfProtect = "self_protect" // always enforced
 	SrcIsolated    = "isolated"     // passport isolated / run killed
 	SrcFailMode    = "fail_mode"    // server unavailable
+	SrcLocalRules  = "local_rules"  // server unavailable; a signed local rule matched (WS1.4)
 	SrcPassthrough = "passthrough"  // event cannot block / nothing to decide
 )
 

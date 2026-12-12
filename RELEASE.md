@@ -7,7 +7,9 @@
    - `extensions/vscode/package.json`
    - `.claude-plugin/marketplace.json` if it names a version
    - `CHANGELOG.md`
-2. **Build reproducibly and pin the checksums** the plugins trust:
+2. **Build reproducibly and pin the checksums** the plugins trust. If the platform signs local rules,
+   export the same public key the repository's `LOCAL_RULES_TRUSTED_KEYS` Actions variable holds
+   (`kid:base64`, from the platform's `scripts/gen_local_rules_key.py`), or the checksums will not match CI:
    ```bash
    sh scripts/build-release.sh <version> dist
    sh scripts/pin-checksums.sh dist/SHA256SUMS <version>
