@@ -53,7 +53,8 @@ Requires Claude Code 2.1.197 or later for the plugin (tested on 2.1.197 and 2.1.
 
 | Can block | Cannot block |
 |---|---|
-| `preToolUse`, shell (`beforeShellExecution`), MCP (`beforeMCPExecution`), file reads (`beforeReadFile`), subagent start | **Tab completions and edits you make yourself** |
+| `preToolUse`, shell (`beforeShellExecution`), MCP (`beforeMCPExecution`), file reads (`beforeReadFile`) | **Tab completions and edits you make yourself** |
+| | **Subagent start**: `subagentStart` is reported, not checked; the sensor always allows it |
 | | **Cloud agents** run only project-level hooks: a user-scope install does not cover them |
 | | Cursor accepts `ask` on `preToolUse` but **does not enforce it**, so a held call is **refused** with a message. You retry it after approval |
 | | `updated_input` (scrub) is ignored for HTTP MCP servers, so a scrub there is a deny |
