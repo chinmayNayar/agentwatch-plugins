@@ -21,7 +21,7 @@ The cost must stay small enough that people leave it on.
 | Piece | What it is |
 |---|---|
 | `agentwatch` | One static Go binary (darwin-arm64, darwin-x64, linux-x64, linux-arm64, windows-x64). Subcommands: `hook`, `install`, `uninstall`, `doctor`, `login`, `logout`, `status`, `mode`, `mcp`, `version` |
-| Claude Code plugin | `plugins/claude-code/`: hooks, a stdio MCP server (`agentwatch mcp`), six skills. The binary is downloaded on first use and checked against a SHA-256 pinned in the plugin |
+| Claude Code plugin | `plugins/claude-code/`: hooks, a stdio MCP server (`agentwatch mcp`), seven skills. The binary is downloaded on first use and checked against a SHA-256 pinned in the plugin |
 | Cursor plugin | `plugins/cursor/`: hooks + MCP, same binary |
 | VS Code extension | `extensions/vscode/`: one VSIX per platform with the binary inside, a sign-in flow, a Connect panel that installs hooks for every client on the machine, and views of runs, findings, approvals, Gate and audit |
 | AgentWatch API (private repo) | Device enrollment, device-scoped tokens, a sensor policy endpoint, heartbeats, sensor security events, and coding-agent fields on `/steps/preflight` and `/ingest` |
@@ -122,10 +122,13 @@ Code's 600 s default timeout.
 - The flusher sends batches through `POST /ingest`, which carries an
   `event_id`; the server ignores an `event_id` it already has for that run.
   It retries with backoff (5xx, 429, network) and drops into `dead/` on
-  other 4xx. Bounds: 20 MB or 20,000 events; oldest segments are dropped
-  first and the drop count is reported in the next heartbeat.
-- Claude Code reporting hooks (PostToolUse, PostToolUseFailure, Stop,
-  SubagentStop, UserPromptSubmit, Notification) are `async: true`. In `-p`
+  other 4xx. Bounds: 20 MB in total, with no event-count cap. When the spool is
+  full, **new** events are dropped, not old ones: the oldest unsent events
+  are the ones closest to an incident. The drop count is reported in the
+  next heartbeat (`internal/spool/spool.go`).
+- Claude Code reporting hooks (UserPromptSubmit, PostToolUse,
+  PostToolUseFailure, Stop, SubagentStop, PreCompact) are `async: true`.
+  `Notification` is not registered. In `-p`
   mode Claude Code kills async hooks at teardown, which is why the hook only
   spools and the detached flusher does the network work.
 
