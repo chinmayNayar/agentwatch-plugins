@@ -35,6 +35,7 @@ import (
 	"github.com/chinmayNayar/agentwatch-plugins/internal/doctor"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/flush"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/hook"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/hwid"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/install"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/login"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/mcp"
@@ -69,6 +70,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdUninstall(rest, stdout, stderr)
 	case "doctor":
 		return cmdDoctor(rest, stdout)
+	case "enroll":
+		return cmdEnroll(rest, stdin, stdout, stderr)
 	case "login":
 		return cmdLogin(rest, stdin, stdout, stderr)
 	case "logout":
@@ -611,4 +614,61 @@ func printSignedIn(stdout io.Writer, r *login.Result, cfg *config.Config) {
 	}
 	cmd := config.Command()
 	fmt.Fprintf(stdout, "Next: %s install all   then   %s doctor\n", cmd, cmd)
+}
+
+// cmdEnroll signs the machine in with an MDM enrolment token (WS2.2). The
+// token is read from a file (or stdin with "-"), never from the command line,
+// so it does not show in the process list.
+func cmdEnroll(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("enroll", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	tokenFile := fs.String("token-file", "", "file holding the enrolment token (awet_...), or - for stdin")
+	apiURL := fs.String("api-url", "", "AgentWatch API URL (default: config / https://api.agentwatch.in)")
+	name := fs.String("name", "", "device name shown in the console (default: hostname)")
+	label := fs.String("label", "", "user label for agent names (default: OS user name)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *tokenFile == "" {
+		fmt.Fprintln(stderr, "enroll: --token-file is required")
+		return 2
+	}
+	var raw []byte
+	var err error
+	if *tokenFile == "-" {
+		raw, err = io.ReadAll(io.LimitReader(stdin, 4096))
+	} else {
+		raw, err = os.ReadFile(*tokenFile)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "enroll: cannot read the token:", err)
+		return 1
+	}
+	cfg := config.Load()
+	if *apiURL != "" {
+		if err := config.ValidAPIURL(*apiURL); err != nil {
+			fmt.Fprintln(stderr, "enroll:", err)
+			return 2
+		}
+		cfg.APIURL = *apiURL
+	}
+	if *label != "" {
+		cfg.UserLabel = *label
+	}
+	deviceName := *name
+	if deviceName == "" {
+		deviceName, _ = os.Hostname()
+	}
+	hw, err := hwid.ID()
+	if err != nil {
+		fmt.Fprintln(stderr, "enroll: cannot read this machine's id:", err)
+		return 1
+	}
+	res, err := login.Enroll(context.Background(), cfg, strings.TrimSpace(string(raw)), hw, deviceName)
+	if err != nil {
+		fmt.Fprintln(stderr, "enroll:", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Enrolled as device %s (%s). Passport %s: %s.\n", res.DeviceID, login.StoreWords(res.Where), res.Agent, res.Passport)
+	return 0
 }

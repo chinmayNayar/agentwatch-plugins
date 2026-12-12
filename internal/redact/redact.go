@@ -24,7 +24,7 @@ var rules = []rule{
 	{"private_key", lazyre.New(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?s:.*?)(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)`), 0},
 	// Credentials inside URLs: scheme://user:password@host.
 	{"url_password", lazyre.New(`(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@'"]*:)[^\s@'"]+(@)`), 1},
-	{"agentwatch_key", lazyre.New(`\baw(?:gk|dv|s)?_[A-Za-z0-9_\-]{20,}`), 0},
+	{"agentwatch_key", lazyre.New(`\baw(?:gk|dv|et|s)?_[A-Za-z0-9_\-]{20,}`), 0},
 	{"anthropic_key", lazyre.New(`\bsk-ant-[A-Za-z0-9_\-]{20,}`), 0},
 	{"openai_key", lazyre.New(`\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_\-]{20,}`), 0},
 	{"stripe_key", lazyre.New(`\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}`), 0},

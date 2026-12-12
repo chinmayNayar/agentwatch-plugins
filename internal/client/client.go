@@ -339,6 +339,13 @@ func (c *Client) StartDeviceCode(ctx context.Context, name, label, osArch string
 		map[string]string{"device_name": name, "user_label": label, "os": osArch}, &out)
 }
 
+// Enroll exchanges an MDM enrolment token for a device token (POST /devices/enroll).
+func (c *Client) Enroll(ctx context.Context, enrollToken, name, hardwareID, label, osArch string) (*DeviceToken, error) {
+	var out DeviceToken
+	return &out, c.Do(ctx, http.MethodPost, "/devices/enroll", map[string]string{"enroll_token": enrollToken,
+		"device_name": name, "hardware_id": hardwareID, "user_label": label, "os": osArch}, &out)
+}
+
 type DeviceToken struct {
 	AccessToken string `json:"access_token"`
 	DeviceID    string `json:"device_id"`

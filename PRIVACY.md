@@ -13,6 +13,7 @@ This page covers the `agentwatch` binary, the Claude Code and Cursor plugins, an
 |---|---|---|
 | Agent name | `claude-code@dev` | `<client>@<user label>`; the label defaults to your OS user name and can be changed (`user_label` in `~/.agentwatch/config.json`) |
 | Device name and OS | `dev-laptop`, `darwin-arm64` | sent at sign-in and with sensor security events; the name defaults to your **hostname** (`agentwatch login --name <name>` sets another) |
+| Machine id (MDM enrolment only) | macOS platform UUID, Linux `/etc/machine-id`, Windows `MachineGuid` | sent once when an admin's MDM script enrols the machine, so that re-enrolling the same machine replaces its token rather than adding a device. The server stores only a hash of it |
 | Session id | the client's own session / conversation id | one session = one run |
 | Tool name and class | `Bash`, `shell` | |
 | Command | `go test ./...` | **after client-side redaction** (below). Truncated to 2,000 characters in the recorded step, and to 4,000 in the pre-action check for shell, write, network and MCP calls |

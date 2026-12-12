@@ -63,6 +63,26 @@ jobs:
       - name: no OS junk in plugin folders
         run: test -z "$(find plugins -name .DS_Store -o -name Thumbs.db -o -name desktop.ini)"
 
+  mdm:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        if: runner.os == 'Linux'
+        run: shellcheck -s sh deploy/mdm/agentwatch-mdm.sh tests/mdm/mdm_test.sh
+      - name: MDM script tests (fake binary, unprivileged)
+        run: sh tests/mdm/mdm_test.sh
+      - name: pinned block matches the plugins' checksums
+        run: |
+          for a in $(grep -v '^#' plugins/claude-code/scripts/checksums.txt | grep -E 'darwin|linux' | cut -d' ' -f1); do
+            grep -q "$a" deploy/mdm/agentwatch-mdm.sh || { echo "MDM script not pinned to $a"; exit 1; }
+          done
+          w=$(grep 'windows' plugins/claude-code/scripts/checksums.txt | cut -d' ' -f1)
+          grep -q "$w" deploy/mdm/agentwatch-mdm.ps1 || { echo "MDM ps1 not pinned"; exit 1; }
+
   plugins:
     runs-on: ubuntu-latest
     steps:

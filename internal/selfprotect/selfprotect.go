@@ -214,7 +214,7 @@ func (s *scope) judgeOne(args []string, redirs []redir, cwd string, all []simple
 			}
 		}
 		switch sub {
-		case "uninstall", "logout", "login", "install":
+		case "uninstall", "logout", "login", "install", "enroll":
 			return msgOff
 		case "mode":
 			if len(rest) > 1 { // `agentwatch mode` alone only shows it

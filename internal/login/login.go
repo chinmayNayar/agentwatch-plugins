@@ -237,3 +237,21 @@ func OpenBrowser(u string) bool {
 	}
 	return cmd.Start() == nil
 }
+
+// Enroll signs this machine in with an MDM enrolment token (no browser, no
+// person approving a code). The device token is stored like a normal sign-in.
+func Enroll(ctx context.Context, cfg *config.Config, enrollToken, hardwareID, deviceName string) (*Result, error) {
+	if !strings.HasPrefix(enrollToken, "awet_") {
+		return nil, errors.New("that is not an AgentWatch enrolment token (awet_...)")
+	}
+	ectx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	dt, err := client.New(cfg.APIURL, "").Enroll(ectx, enrollToken, deviceName, hardwareID, cfg.UserLabel, config.OSArch())
+	if err != nil {
+		return nil, fmt.Errorf("enrolment refused by %s (token revoked, expired or used up?): %w", cfg.APIURL, err)
+	}
+	if deviceName != "" {
+		cfg.DeviceName = deviceName
+	}
+	return Save(ctx, cfg, dt.AccessToken, dt.DeviceID, dt.UserLabel)
+}

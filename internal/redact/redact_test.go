@@ -138,3 +138,11 @@ func TestTruncateKeepsUTF8Whole(t *testing.T) {
 		t.Fatalf("bad truncate: %q", got)
 	}
 }
+
+func TestEnrollmentTokensAreRedacted(t *testing.T) {
+	tok := "awet_" + strings.Repeat("ab12", 12)
+	out := String("enrol with " + tok)
+	if strings.Contains(out, tok) || !strings.Contains(out, "[REDACTED:agentwatch_key]") {
+		t.Fatalf("enrolment token not redacted: %s", out)
+	}
+}

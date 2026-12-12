@@ -270,3 +270,9 @@ func FuzzCheckNeverPanics(f *testing.F) {
 		_ = Check(sh(s), home)
 	})
 }
+
+func TestAgentsCannotEnrollTheMachine(t *testing.T) {
+	if Check(sh("agentwatch enroll --token-file /tmp/t"), "/Users/dev") == "" {
+		t.Fatal("an agent must not enrol the machine into another tenant")
+	}
+}
