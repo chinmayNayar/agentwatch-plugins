@@ -39,6 +39,7 @@ import (
 	"github.com/chinmayNayar/agentwatch-plugins/internal/login"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/mcp"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/status"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/update"
 )
 
 var commit = "dev"
@@ -69,6 +70,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return cmdUninstall(rest, stdout, stderr)
 	case "doctor":
 		return cmdDoctor(rest, stdout)
+	case "update":
+		return cmdUpdate(rest, stdout, stderr)
 	case "login":
 		return cmdLogin(rest, stdin, stdout, stderr)
 	case "logout":
@@ -611,4 +614,52 @@ func printSignedIn(stdout io.Writer, r *login.Result, cfg *config.Config) {
 	}
 	cmd := config.Command()
 	fmt.Fprintf(stdout, "Next: %s install all   then   %s doctor\n", cmd, cmd)
+}
+
+// cmdUpdate checks for (and, without --check, installs) a newer sensor
+// release offered by the platform (WS2.5). Standalone and managed installs
+// only: a plugin's binary updates with the plugin.
+func cmdUpdate(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("update", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	check := fs.Bool("check", false, "only say whether an update is available")
+	channel := fs.String("channel", "stable", "stable or beta")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	cfg := config.Load()
+	cred, err := config.LoadCredential()
+	if err != nil || cred == nil || cred.Token == "" {
+		fmt.Fprintln(stderr, "update: not signed in")
+		return 1
+	}
+	arch := map[string]string{"arm64": "arm64", "amd64": "x64"}[runtime.GOARCH]
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	raw, err := client.New(cfg.APIURL, cred.Token).CheckUpdate(ctx, runtime.GOOS, arch, *channel, client.Version, cfg.DeviceID)
+	if err != nil {
+		fmt.Fprintln(stderr, "update:", err)
+		return 1
+	}
+	b, _ := json.Marshal(raw)
+	var offer update.Offer
+	_ = json.Unmarshal(b, &offer)
+	if !offer.Update {
+		fmt.Fprintf(stdout, "Up to date (%s).\n", client.Version)
+		return 0
+	}
+	if *check {
+		fmt.Fprintf(stdout, "Update available: %s -> %s (%s).\n", client.Version, offer.Version, offer.Channel)
+		return 0
+	}
+	exe, err := os.Executable()
+	if err == nil {
+		exe, _ = filepath.EvalSymlinks(exe)
+	}
+	if err := update.Apply(ctx, offer, exe); err != nil {
+		fmt.Fprintln(stderr, "update:", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Updated %s -> %s. The previous binary is kept at %s.prev.\n", client.Version, offer.Version, exe)
+	return 0
 }
