@@ -9,12 +9,17 @@ import (
 	"encoding/json"
 	"time"
 
+	"crypto/sha256"
+	"encoding/hex"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/adapters"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/client"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/config"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/install"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/spool"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/state"
+	"io"
+	"os"
+	"path/filepath"
 )
 
 var (
@@ -114,14 +119,16 @@ func Heartbeat(ctx context.Context, api *client.Client, cfg *config.Config, sp *
 	var cs []client.ClientState
 	for _, c := range adapters.Clients {
 		st := install.Check(c)
-		cs = append(cs, client.ClientState{Client: c, Installed: st.Installed, HooksOK: st.HooksOK, Scope: st.Scope})
+		ms := install.CheckMachine(c)
+		cs = append(cs, client.ClientState{Client: c, Installed: st.Installed || ms.Installed, HooksOK: st.HooksOK || ms.HooksOK,
+			Scope: st.Scope, Managed: ms.Installed, Locked: ms.Installed && ms.Locked})
 	}
 	dropped := sp.Dropped()
 	hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	err := api.Heartbeat(hctx, client.HeartbeatIn{
 		DeviceName: cfg.DeviceName, UserLabel: cfg.UserLabel, OS: config.OSArch(), SensorVersion: client.Version,
-		Mode: cfg.Mode, FailMode: cfg.FailMode, Clients: cs, SpoolDropped: dropped, SpoolPending: sp.Pending(),
+		Mode: cfg.Mode, FailMode: cfg.FailMode, Clients: cs, SpoolDropped: dropped, SpoolPending: sp.Pending(), BinarySHA256: selfSHA256(),
 	})
 	if err == nil {
 		state.WriteStamp("heartbeat")
@@ -130,4 +137,26 @@ func Heartbeat(ctx context.Context, api *client.Client, cfg *config.Config, sp *
 		}
 	}
 	return err
+}
+
+// selfSHA256 is the hash of the running binary, so the console notices a
+// swapped binary that kept its version (WS2.3).
+func selfSHA256() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	f, err := os.Open(exe)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

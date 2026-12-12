@@ -31,6 +31,24 @@ This page lists, per client, where blocking stops. Read it before you rely on `e
 - **An administrator on the machine can still edit or remove managed files.** Managed settings protect against users, not admins.
 - Not yet tested against the live clients, except where "Tested so far" says so.
 
+## Tampering and removal
+
+What the sensor and the console notice:
+
+- **A swapped or edited plugin binary is never run.** The shim checks it against the pinned SHA-256 before every run. It re-hashes only when the file's size, mtime or inode changed. A mismatch removes the binary and fetches the pinned one again.
+- **The heartbeat reports** the running binary's SHA-256 and, per client, whether a managed (machine-wide) install is present and locked. The console raises an alert, and posts it to the tenant's Slack webhook when one is set, in these cases:
+  - a managed lock disappears;
+  - the binary changes without a version change;
+  - the sensor is older than the tenant's minimum version;
+  - a device stops reporting: after 4 hours for a managed device, or 24 hours otherwise.
+- **A deliberate removal is reported** (`sensor_uninstalled`), so that device going silent is not raised as an alert.
+
+What is not covered:
+
+- **Admins can still remove AgentWatch.** Someone with admin rights on the machine can remove it and block its network traffic. The console then sees a silent device, not the reason.
+- **There's no watchdog service or uninstall password yet.** On a managed fleet, the scheduled MDM script re-applies the hooks.
+- **The `--dangerously-skip-permissions` style launch flags aren't detected on Windows**, because the sensor reads the parent process's arguments only on macOS and Linux. Claude Code's own "approvals bypassed" mode is detected everywhere.
+
 ## Fail-closed needs a settings-file install
 
 - **Fail-closed `enforce`** (a sensor that crashes, hangs or times out blocks the call) needs:

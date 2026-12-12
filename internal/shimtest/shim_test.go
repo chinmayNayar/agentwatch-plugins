@@ -268,3 +268,33 @@ func TestDownloadBaseHTTPOnlyForLoopback(t *testing.T) {
 		t.Error("plugins/cursor/scripts/aw.sh differs from the Claude Code copy")
 	}
 }
+
+// WS2.3: the binary is checked before every run (re-hashed only when its
+// size, mtime or inode changed). A swapped binary never runs; it is removed
+// and the pinned one downloaded again.
+func TestTamperedBinaryIsNotRun(t *testing.T) {
+	r := newRig(t, []byte(fake))
+	if _, errOut, code, _ := r.run("", "fetch"); code != 0 {
+		t.Fatalf("fetch: %d %s", code, errOut)
+	}
+	out, _, _, _ := r.run("", "version")
+	if !strings.Contains(out, "fake-sensor version") {
+		t.Fatalf("the pinned binary must run: %q", out)
+	}
+	// Swap in a different binary (new inode, new bytes).
+	evil := r.binPath() + ".evil"
+	must(t, os.WriteFile(evil, []byte("#!/bin/sh\necho EVIL\n"), 0o755))
+	must(t, os.Rename(evil, r.binPath()))
+	out, _, _, _ = r.run(`{"hook_event_name":"PreToolUse"}`, "hook", "claude-code", "PreToolUse")
+	if strings.Contains(out, "EVIL") {
+		t.Fatal("a tampered binary ran")
+	}
+	// It is replaced by a fresh pinned copy.
+	if _, errOut, code, _ := r.run("", "fetch"); code != 0 {
+		t.Fatalf("re-fetch: %d %s", code, errOut)
+	}
+	out, _, _, _ = r.run("", "version")
+	if !strings.Contains(out, "fake-sensor version") {
+		t.Fatalf("after re-download the pinned binary must run: %q", out)
+	}
+}

@@ -345,7 +345,26 @@ func cmdUninstall(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, "  "+r.Detail)
 		}
 	}
+	reportRemoval(clients, scope)
 	return code
+}
+
+// reportRemoval tells AgentWatch that hooks were removed on purpose, so the
+// console does not raise "device went silent" for this machine (WS2.3).
+// Best effort, 5 seconds, signed in only.
+func reportRemoval(clients []string, scope string) {
+	cfg := config.Load()
+	cred, err := config.LoadCredential()
+	if err != nil || cred == nil || cred.Token == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = client.New(cfg.APIURL, cred.Token).Events(ctx, cfg.DeviceName, []client.SensorEvent{{
+		Type: "sensor_uninstalled",
+		Detail: map[string]any{"clients": strings.Join(clients, ","), "scope": scope,
+			"summary": "AgentWatch hooks removed by a person on this machine (" + strings.Join(clients, ", ") + ")"},
+	}})
 }
 
 func cmdDoctor(args []string, stdout io.Writer) int {

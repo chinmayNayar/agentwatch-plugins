@@ -305,6 +305,8 @@ type ClientState struct {
 	Installed bool   `json:"installed"`
 	HooksOK   bool   `json:"hooks_ok"`
 	Scope     string `json:"scope,omitempty"`
+	Managed   bool   `json:"managed,omitempty"` // a machine-wide (managed) install is present
+	Locked    bool   `json:"locked,omitempty"`  // ... and users cannot override it
 }
 
 type HeartbeatIn struct {
@@ -317,6 +319,7 @@ type HeartbeatIn struct {
 	Clients       []ClientState `json:"clients"`
 	SpoolDropped  int           `json:"spool_dropped"`
 	SpoolPending  int           `json:"spool_pending"`
+	BinarySHA256  string        `json:"binary_sha256,omitempty"` // the running sensor binary (tamper check)
 }
 
 func (c *Client) Heartbeat(ctx context.Context, in HeartbeatIn) error {
