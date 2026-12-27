@@ -62,7 +62,7 @@ is listed under "API contract"). `warn` is treated as allow plus a note.
 | Verdict | Claude Code | Cursor | Codex | Copilot |
 |---|---|---|---|---|
 | ALLOW | `permissionDecision: allow`* | `permission: allow` | no output | `{}` |
-| SCRUB | `allow` + `updatedInput` | `allow` + `updated_input` (not for HTTP MCP: deny) | `allow` + `updatedInput` | `allow` + `modifiedArgs` |
+| SCRUB | `allow` + `updatedInput` | `allow` + `updated_input` (not for HTTP MCP: deny) | **deny** (no `ask`, so a silent substitution would be an auto-approve the agent never agreed to; item A6). When there is an input field to substitute, the reason says to re-run without the secret; otherwise the server's own reason is kept as-is | `allow` + `modifiedArgs` |
 | HOLD | `ask` + reason with the hold id | **deny** "awaiting approval in AgentWatch (hold …); retry after approval" | deny, same text (`ask` unsupported) | deny, same text |
 | DENY | `deny` + reason | `deny` + `user_message`/`agent_message` | `deny` + reason | `deny` + reason |
 | isolated (enforce) | deny every call | deny | deny | deny |
