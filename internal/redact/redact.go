@@ -77,6 +77,22 @@ func String(s string) string {
 	return out
 }
 
+// Kinds names each secret format found in s, once each, in rule order. It is
+// for on-device checks (a prompt that holds a key): the caller sends the
+// names, never the text.
+func Kinds(s string) []string {
+	if s == "" {
+		return nil
+	}
+	var out []string
+	for _, r := range rules {
+		if r.re.MatchString(s) {
+			out = append(out, r.kind)
+		}
+	}
+	return out
+}
+
 var sensitiveKey = lazyre.New(`(?i)(secret|token|password|passwd|api_?key|apikey|private_?key|access_?key|credential|authorization|cookie|session_?key|client_?secret)`)
 
 // SensitiveKey reports whether a map key names a secret by itself.

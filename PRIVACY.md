@@ -26,6 +26,7 @@ This page covers the `agentwatch` binary, the Claude Code and Cursor plugins, an
 | Tags | `client:claude-code`, `os:darwin-arm64`, `sensor:0.1.0`, `repo:<hash>`, `device:<id>` | `repo` is a hash of the git remote unless you set `repo_names: plain` |
 | Heartbeat | sensor version, mode, which clients have hooks installed, spool counts | at most once a minute |
 | Sensor security events | e.g. `self_protection_block`, `approval_bypass_launch` | with a redacted summary |
+| On-device check results | `secret_kinds: ["openai_key"]`, `markers: ["instruction_text"]`, `findings: ["hooks_removed"]` | **names only**. On your machine the sensor checks prompts for secrets; tool results and instruction files (CLAUDE.md, rules) for hidden-instruction markers; and changed settings files for removed hooks. It sends which check matched, never the prompt, the tool result or the file. Events: `prompt_secret_detected`, `tool_output_injection_suspected`, `instructions_suspicious`, `hooks_config_tampered` |
 
 ## Never sent by default
 
