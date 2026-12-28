@@ -93,3 +93,45 @@ func TestWindowsHomeWithPosixAndMsysPaths(t *testing.T) {
 		t.Errorf("false positive: %s", r)
 	}
 }
+
+// TestWriteTargets: a caller outside self-protection (a path-scoped deny
+// rule, item A2) must see the same write targets Check resolves from a
+// shell command, not just a bare Edit/Write.
+func TestWriteTargets(t *testing.T) {
+	contains := func(got []string, want string) bool {
+		for _, p := range got {
+			if p == want {
+				return true
+			}
+		}
+		return false
+	}
+	cases := []struct {
+		name string
+		ev   *event.Event
+		want string
+	}{
+		{"editor write", pre(event.ClassWrite, "Write", "", "/Users/dev/project/prod.yaml"), "/Users/dev/project/prod.yaml"},
+		{"redirect", pre(event.ClassShell, "Bash", "echo x > prod.yaml", ""), "/Users/dev/project/prod.yaml"},
+		{"tee", pre(event.ClassShell, "Bash", "echo x | tee prod.yaml", ""), "/Users/dev/project/prod.yaml"},
+		{"sed -i", pre(event.ClassShell, "Bash", "sed -i '' 's/a/b/' prod.yaml", ""), "/Users/dev/project/prod.yaml"},
+		{"cp dest", pre(event.ClassShell, "Bash", "cp staging.yaml prod.yaml", ""), "/Users/dev/project/prod.yaml"},
+		{"mv dest", pre(event.ClassShell, "Bash", "mv staging.yaml prod.yaml", ""), "/Users/dev/project/prod.yaml"},
+		{"mcp path", &event.Event{Kind: event.PreTool, Class: event.ClassMCP, MCPServer: "filesystem", MCPTool: "write_file", Path: "/Users/dev/project/prod.yaml"}, "/Users/dev/project/prod.yaml"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := WriteTargets(c.ev, home)
+			if !contains(got, c.want) {
+				t.Errorf("WriteTargets(%q, %q) = %v, want it to include %q", c.ev.Command, c.ev.Path, got, c.want)
+			}
+		})
+	}
+	// A pure read never reports a write target.
+	if got := WriteTargets(pre(event.ClassShell, "Bash", "cat prod.yaml", ""), home); len(got) != 0 {
+		t.Errorf("a read reported write targets: %v", got)
+	}
+	if got := WriteTargets(pre(event.ClassRead, "Read", "", "/Users/dev/project/prod.yaml"), home); len(got) != 0 {
+		t.Errorf("ClassRead reported write targets: %v", got)
+	}
+}

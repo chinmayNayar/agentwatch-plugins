@@ -104,10 +104,80 @@ func Check(ev *event.Event, home string) string {
 	return ""
 }
 
+// WriteTargets reports every normalised path this event would write to: the
+// path a write-class or MCP tool names directly, and, for a shell command,
+// every path the same redirection/cp/mv/tee/sed-i/find/xargs/interpreter
+// resolution Check uses would write -- so a caller besides self-protection
+// (a path-scoped deny rule) can see the identical "editor write blocked, so
+// the agent used the shell instead" attempts, without pulling in
+// AgentWatch's own protected-path list. Best-effort, same limits as Check's
+// LIMITS.md note: a command built at runtime can get past this.
+func WriteTargets(ev *event.Event, home string) []string {
+	var out []string
+	add := func(p string) {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	switch ev.Class {
+	case event.ClassWrite:
+		add(normalise(ev.Path, ev.Cwd, home))
+		if ev.ToolName == "apply_patch" {
+			for _, p := range common.PatchPaths(ev.Command) {
+				add(normalise(p, ev.Cwd, home))
+			}
+		}
+		return dedup(out)
+	case event.ClassRead, event.ClassMeta:
+		return nil
+	}
+	s := &scope{home: home, cwd: ev.Cwd, awHomes: agentwatchHomes(home)}
+	s.hit = func(p, cwd string) string {
+		add(normalise(p, cwd, home))
+		return ""
+	}
+	if ev.Command != "" {
+		s.checkCommand(ev.Command)
+	} else if ev.Path != "" {
+		// An MCP tool (a filesystem server, say) naming a path directly,
+		// outside a shell command.
+		add(normalise(ev.Path, ev.Cwd, home))
+	}
+	return dedup(out)
+}
+
+func dedup(paths []string) []string {
+	if len(paths) < 2 {
+		return paths
+	}
+	seen := make(map[string]bool, len(paths))
+	out := paths[:0]
+	for _, p := range paths {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 type scope struct {
 	home    string
 	cwd     string
 	awHomes []string // normalised sensor homes (~/.agentwatch, AGENTWATCH_HOME)
+	// hit overrides protectedHit when set, so the same shell-command write
+	// resolution can serve a caller outside self-protection (WriteTargets).
+	// nil means the ordinary self-protection check against the `protected` list.
+	hit func(p, cwd string) string
+}
+
+// checkHit is what judgeOne / judgeFind / fallback actually call: self-
+// protection's own protectedHit, unless a caller (WriteTargets) replaced it.
+func (s *scope) checkHit(p, cwd string) string {
+	if s.hit != nil {
+		return s.hit(p, cwd)
+	}
+	return s.protectedHit(p, cwd)
 }
 
 func agentwatchHomes(home string) []string {
@@ -158,7 +228,7 @@ func (s *scope) fallback(cmd string) string {
 	}
 	if writeVerbs.MatchString(cmd) {
 		for _, t := range toks {
-			if hit := s.protectedHit(t, s.cwd); hit != "" {
+			if hit := s.checkHit(t, s.cwd); hit != "" {
 				return modifyMsg(hit)
 			}
 		}
@@ -190,7 +260,7 @@ func (s *scope) judgeOne(args []string, redirs []redir, cwd string, all []simple
 			continue
 		}
 		if r.writes() {
-			if hit := s.protectedHit(r.target, cwd); hit != "" {
+			if hit := s.checkHit(r.target, cwd); hit != "" {
 				return "AgentWatch self-protection: this command would write " + hit + "."
 			}
 		} else if s.credKind(r.target, cwd) == credFile {
@@ -237,7 +307,7 @@ func (s *scope) judgeOne(args []string, redirs []redir, cwd string, all []simple
 	}
 
 	for _, t := range writeTargets(args, cwd) {
-		if hit := s.protectedHit(t, cwd); hit != "" {
+		if hit := s.checkHit(t, cwd); hit != "" {
 			return modifyMsg(hit)
 		}
 	}
@@ -271,7 +341,7 @@ func (s *scope) judgeOne(args []string, redirs []redir, cwd string, all []simple
 		for _, c := range all {
 			for _, w := range c.args {
 				if writes {
-					if hit := s.protectedHit(w, cwd); hit != "" {
+					if hit := s.checkHit(w, cwd); hit != "" {
 						return modifyMsg(hit)
 					}
 				}
@@ -290,7 +360,7 @@ func (s *scope) judgeOne(args []string, redirs []redir, cwd string, all []simple
 		// protected place at all (the pre-0.1.2 rule for python -c / node -e).
 		for _, a := range args[1:] {
 			for _, t := range subTokens.Split(a, -1) {
-				if hit := s.protectedHit(t, cwd); hit != "" {
+				if hit := s.checkHit(t, cwd); hit != "" {
 					return "AgentWatch self-protection: this command could modify " + hit + "."
 				}
 			}
@@ -321,13 +391,13 @@ func (s *scope) judgeFind(args []string, cwd string, all []simpleCmd, depth int)
 		switch args[i] {
 		case "-delete":
 			for _, st := range starts {
-				if hit := s.protectedHit(st, cwd); hit != "" {
+				if hit := s.checkHit(st, cwd); hit != "" {
 					return "AgentWatch self-protection: this command would delete files in " + hit + "."
 				}
 			}
 		case "-fprint", "-fprint0", "-fprintf", "-fls":
 			if i+1 < len(args) {
-				if hit := s.protectedHit(args[i+1], cwd); hit != "" {
+				if hit := s.checkHit(args[i+1], cwd); hit != "" {
 					return "AgentWatch self-protection: this command would write " + hit + "."
 				}
 			}
@@ -356,7 +426,7 @@ func (s *scope) judgeFind(args []string, cwd string, all []simpleCmd, depth int)
 				subName := cmdName(real[0])
 				// {} stands for everything below a start path: a write to any of it counts.
 				if len(writeTargets(real, cwd)) > 0 || writesArgs(real, cwd) || interpreter[subName] {
-					if hit := s.protectedHit(st, cwd); hit != "" {
+					if hit := s.checkHit(st, cwd); hit != "" {
 						return "AgentWatch self-protection: this command would modify files in " + hit + "."
 					}
 				}

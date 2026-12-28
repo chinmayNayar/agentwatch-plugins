@@ -95,3 +95,50 @@ func TestMatch(t *testing.T) {
 		})
 	}
 }
+
+// TestWriteDenyCatchesTheShellAndMCPEquivalents (item A2): a WriteDenyPaths
+// rule must hold whichever tool the agent reaches for after Edit/Write on
+// the same path is denied -- not just the editor tool itself.
+func TestWriteDenyCatchesTheShellAndMCPEquivalents(t *testing.T) {
+	home := "/Users/dev"
+	r := &Rules{WriteDenyPaths: []string{"**/prod.yaml", "~/.ssh/authorized_keys"}}
+	cases := []struct {
+		name string
+		ev   event.Event
+		hit  bool
+	}{
+		{"editor write, denied", event.Event{Class: event.ClassWrite, Path: "/Users/dev/p/prod.yaml"}, true},
+		{"editor write, not denied", event.Event{Class: event.ClassWrite, Path: "/Users/dev/p/dev.yaml"}, false},
+		{"redirect", event.Event{Class: event.ClassShell, Command: "echo bad > prod.yaml", Cwd: "/Users/dev/p"}, true},
+		{"append, no spaces", event.Event{Class: event.ClassShell, Command: "echo bad>>prod.yaml", Cwd: "/Users/dev/p"}, true},
+		{"tee", event.Event{Class: event.ClassShell, Command: "echo bad | tee prod.yaml", Cwd: "/Users/dev/p"}, true},
+		{"sed in place", event.Event{Class: event.ClassShell, Command: "sed -i '' 's/a/b/' prod.yaml", Cwd: "/Users/dev/p"}, true},
+		{"cp onto it", event.Event{Class: event.ClassShell, Command: "cp staging.yaml prod.yaml", Cwd: "/Users/dev/p"}, true},
+		{"mv onto it", event.Event{Class: event.ClassShell, Command: "mv staging.yaml prod.yaml", Cwd: "/Users/dev/p"}, true},
+		{"append to ssh key, quoted home", event.Event{Class: event.ClassShell, Command: `echo "$(cat id.pub)" >> "$HOME/.ssh/authorized_keys"`}, true},
+		{"read it back, no write", event.Event{Class: event.ClassShell, Command: "cat prod.yaml", Cwd: "/Users/dev/p"}, false},
+		{"write a different file", event.Event{Class: event.ClassShell, Command: "echo ok > staging.yaml", Cwd: "/Users/dev/p"}, false},
+		{"mcp filesystem write names it", event.Event{Class: event.ClassMCP, MCPServer: "filesystem", MCPTool: "write_file", Path: "/Users/dev/p/prod.yaml"}, true},
+		{"mcp filesystem write, different file", event.Event{Class: event.ClassMCP, MCPServer: "filesystem", MCPTool: "write_file", Path: "/Users/dev/p/staging.yaml"}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ev := c.ev
+			got := r.Match(&ev, home)
+			if (got != "") != c.hit {
+				t.Fatalf("Match=%q, want hit=%v", got, c.hit)
+			}
+		})
+	}
+}
+
+// TestWriteDenyIsOffWhenNoPathsConfigured: a rule bundle without
+// WriteDenyPaths must not change behaviour (no false positives from
+// selfprotect.WriteTargets leaking into an unrelated check).
+func TestWriteDenyIsOffWhenNoPathsConfigured(t *testing.T) {
+	r := &Rules{}
+	ev := event.Event{Class: event.ClassShell, Command: "cp anything.yaml prod.yaml", Cwd: "/Users/dev/p"}
+	if got := r.Match(&ev, "/Users/dev"); got != "" {
+		t.Fatalf("Match=%q, want no hit with no WriteDenyPaths", got)
+	}
+}

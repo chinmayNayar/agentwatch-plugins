@@ -1,6 +1,7 @@
 // Package localrules applies signed rules from the server when preflight
-// cannot answer (WS1.4): reading secret files and a few destructive shell
-// patterns are refused even with the API down.
+// cannot answer (WS1.4): reading secret files, writing a denied path by any
+// route (editor, Bash, MCP) and a few destructive shell patterns are refused
+// even with the API down.
 //
 // The server sends {kid, payload, sig}: payload is the exact signed JSON text
 // {"kid":..,"rules":..}, verified with Ed25519 against keys pinned at build
@@ -18,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/chinmayNayar/agentwatch-plugins/internal/event"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/selfprotect"
 )
 
 // TrustedKeys is "kid:base64pub[,kid:base64pub]", set at release build time:
@@ -38,13 +40,20 @@ type Bundle struct {
 type Rules struct {
 	Version         int      `json:"version"`
 	SecretReadPaths []string `json:"secret_read_paths"`
-	ShellDeny       []string `json:"shell_deny"`
-	MCP             struct {
+	// WriteDenyPaths (item A2): a path glob here is refused however the
+	// agent tries to write it -- Edit/Write, a Bash command (>, >>, tee,
+	// sed -i, cp, mv, find -delete/-exec, xargs, an interpreter one-liner:
+	// the same resolution self-protection uses) or an MCP tool naming it.
+	// Closes "editor write blocked, so the agent used the shell instead".
+	WriteDenyPaths []string `json:"write_deny_paths"`
+	ShellDeny      []string `json:"shell_deny"`
+	MCP            struct {
 		Deny []string `json:"deny"`
 	} `json:"mcp"`
 
-	shell []*regexp.Regexp
-	paths []*regexp.Regexp
+	shell     []*regexp.Regexp
+	paths     []*regexp.Regexp
+	writeDeny []*regexp.Regexp
 }
 
 var ErrUntrusted = errors.New("local rules: no trusted key for this bundle")
@@ -101,6 +110,9 @@ func (r *Rules) Match(ev *event.Event, home string) string {
 	if r == nil {
 		return ""
 	}
+	if hit := r.writeDenyHit(ev, home); hit != "" {
+		return "AgentWatch could not be reached, and this call would write " + hit + ", which a rule blocks without a server check"
+	}
 	if ev.Class == event.ClassShell || ev.Command != "" {
 		for _, rx := range r.shell {
 			if rx.MatchString(ev.Command) {
@@ -146,6 +158,31 @@ func (r *Rules) secretPath(p, cwd, home string) bool {
 		}
 	}
 	return false
+}
+
+// writeDenyHit returns the path a rule blocks, or "" -- whichever way the
+// event would write it: the editor's own Path, every target
+// selfprotect.WriteTargets resolves from a shell command (so >, >>, tee,
+// sed -i, cp, mv, find and the rest count, not just a bare Edit/Write), or
+// an MCP tool naming the path directly.
+func (r *Rules) writeDenyHit(ev *event.Event, home string) string {
+	if len(r.WriteDenyPaths) == 0 {
+		return ""
+	}
+	if r.writeDeny == nil {
+		for _, g := range r.WriteDenyPaths {
+			r.writeDeny = append(r.writeDeny, globRegexp(expand(g, home)))
+		}
+	}
+	for _, p := range selfprotect.WriteTargets(ev, home) {
+		p = filepath.ToSlash(filepath.Clean(p))
+		for _, rx := range r.writeDeny {
+			if rx.MatchString(p) {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 func expand(p, home string) string {
