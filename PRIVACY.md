@@ -25,6 +25,7 @@ This page covers the `agentwatch` binary, the Claude Code and Cursor plugins, an
 | Model name | `claude-sonnet-…` | when the client provides it |
 | Tags | `client:claude-code`, `os:darwin-arm64`, `sensor:0.1.0`, `repo:<hash>`, `device:<id>` | `repo` is a hash of the git remote unless you set `repo_names: plain` |
 | Heartbeat | sensor version, mode, which clients have hooks installed, spool counts | at most once a minute |
+| Inventory | which coding agents are installed and whether AgentWatch's hooks are in them; the names of their MCP servers, plugins, skills and other hooks; for an MCP server a short source (`npx @scope/pkg`, `https://mcp.example.com`), its transport, whether a secret is written in its config, and a SHA-256 fingerprint; which safety settings are off (such as bypass-permissions mode) | when it changes and once a day. Read from the agents' own config files, including `.mcp.json` in projects Claude Code knows. Projects appear only as a short hash of their path. The files, environment values, headers and full command lines are never sent. `agentwatch inventory` prints the exact report; `"inventory": false` in `config.json` turns it off |
 | Sensor security events | e.g. `self_protection_block`, `approval_bypass_launch` | with a redacted summary |
 
 ## Never sent by default

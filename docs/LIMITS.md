@@ -39,6 +39,15 @@ This page lists, per client, where blocking stops. Read it before you rely on `e
 - **A sensor that cannot run is a pass on the plugin path.** See [Fail-closed needs a settings-file install](#fail-closed-needs-a-settings-file-install).
 - **`dry_run` never blocks.** The two exceptions: tools on the passport's denied list, and self-protection.
 
+## Inventory
+
+- It reads config files in the user's own home, `.mcp.json` in up to 50 projects Claude Code knows, and Claude Code's managed files. Project-level files of the other agents, editor extensions, containers and other user accounts are not covered.
+- Servers that are in no file on the machine, such as hosted connectors added in a web account, are not seen.
+- The fingerprint covers the command, its arguments, the names of its environment variables and the address. It does not cover the program's code: `npx pkg` without a version can run something new tomorrow under the same fingerprint.
+- An agent counts as watched when its hooks are in place or it ran through them in the last 24 hours. An agent AgentWatch has no hooks for is listed as not watched.
+- Whoever controls the machine can change what is reported, or stop it.
+- The file locations for Cursor and Windsurf come from earlier research and were not confirmed on the vendors' current pages.
+
 ## Claude Code
 
 | Can block | Cannot block |

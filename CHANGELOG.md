@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Inventory.** The sensor reports which coding agents are installed, whether AgentWatch's hooks are in them, and their MCP servers, plugins, skills, other hooks and switched-off safety settings: names, versions, a short source and a fingerprint, when it changes and once a day. Never a config file, an environment value or a header ([PRIVACY.md](PRIVACY.md)). `agentwatch inventory` prints the exact report, and `"inventory": false` in `config.json` turns it off. It needs AgentWatch v0.7.0; older versions refuse the report and nothing else changes
+- **Fixed: redaction missed secret names written with a hyphen.** A field called `x-api-key` or `private-key` was not hidden in captured tool arguments. Only `content_capture` sends those values
+- [LIMITS.md](docs/LIMITS.md#inventory) says what the inventory cannot see
+
 ## 0.2.0: first full release
 
 The first release that is not marked as a pre-release. The sensor's behaviour is the same as 0.1.2; this release is about the listing, the docs and the release itself.

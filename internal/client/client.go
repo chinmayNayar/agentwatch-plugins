@@ -319,6 +319,30 @@ type HeartbeatIn struct {
 	SpoolPending  int           `json:"spool_pending"`
 }
 
+// Component is one installed thing in POST /devices/inventory.
+type Component struct {
+	Client      string   `json:"client"`
+	Kind        string   `json:"kind"` // agent | mcp_server | plugin | skill | hook | setting
+	Name        string   `json:"name"`
+	Scope       string   `json:"scope"`
+	Version     string   `json:"version,omitempty"`
+	Source      string   `json:"source,omitempty"`
+	Transport   string   `json:"transport,omitempty"`
+	Fingerprint string   `json:"fingerprint,omitempty"`
+	Flags       []string `json:"flags,omitempty"`
+	Watched     *bool    `json:"watched,omitempty"`
+}
+
+type InventoryIn struct {
+	DeviceName string      `json:"device_name,omitempty"`
+	Complete   []string    `json:"complete"`
+	Components []Component `json:"components"`
+}
+
+func (c *Client) Inventory(ctx context.Context, in InventoryIn) error {
+	return c.Do(ctx, http.MethodPost, "/devices/inventory", in, nil)
+}
+
 func (c *Client) Heartbeat(ctx context.Context, in HeartbeatIn) error {
 	return c.Do(ctx, http.MethodPost, "/devices/heartbeat", in, nil)
 }
