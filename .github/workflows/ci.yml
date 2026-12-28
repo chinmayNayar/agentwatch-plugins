@@ -125,8 +125,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
-      - name: gitleaks (tree and full history)
+      - name: gitleaks (tree and this ref's history)
         run: |
           go install github.com/zricethezav/gitleaks/v8@v8.24.3
-          gitleaks git --redact --verbose .
+          # --log-opts scopes the scan to commits reachable from HEAD. Without it,
+          # gitleaks walks every ref fetch-depth:0 pulled into the local object
+          # store, including unrelated unmerged branches (e.g. ws/2.2-mdm), and
+          # fails PRs on commits they never contain.
+          gitleaks git --redact --verbose --log-opts="HEAD" .
           gitleaks dir --redact --verbose .

@@ -18,8 +18,7 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/aw.sh\" hook claude-code UserPromptSubmit",
-            "timeout": 10,
-            "async": true
+            "timeout": 5
           }
         ]
       }
@@ -62,6 +61,18 @@
         ]
       }
     ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/aw.sh\" hook claude-code PermissionDenied",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
@@ -94,6 +105,29 @@
             "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/aw.sh\" hook claude-code PreCompact",
             "timeout": 10,
             "async": true
+          }
+        ]
+      }
+    ],
+    "InstructionsLoaded": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/aw.sh\" hook claude-code InstructionsLoaded",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "ConfigChange": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/aw.sh\" hook claude-code ConfigChange",
+            "timeout": 5
           }
         ]
       }

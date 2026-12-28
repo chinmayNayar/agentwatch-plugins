@@ -43,9 +43,18 @@ This page lists, per client, where blocking stops. Read it before you rely on `e
 
 | Can block | Cannot block |
 |---|---|
-| Every tool call that fires `PreToolUse`: Bash, Edit/Write/MultiEdit, Read, WebFetch, MCP tools, subagent tools | Prompts (the sensor reports them; it does not block them) |
+| Every tool call that fires `PreToolUse`: Bash, Edit/Write/MultiEdit, Read, WebFetch, MCP tools, subagent tools | Prompts in general. Only one prompt check exists: in `enforce`, a prompt holding a secret-looking value (the 15 redaction formats) is blocked before the model sees it; `dry_run` records it |
 | Held calls: Claude Code asks you, with the hold id | A held call you approve in Claude Code's own prompt runs. AgentWatch records it as `hold_overridden_locally` |
 | Approval-bypass launches are **reported** (`permission_mode: bypassPermissions`, launch flags) | They are not prevented: the hooks still run and still block in `enforce` |
+| A settings reload that removes AgentWatch's hooks or switches all hooks off (`ConfigChange`, `enforce`): the session keeps its hooks | A change to managed (`policy_settings`) files: Claude Code does not let a hook refuse it, so it is only reported. A new session loads the new settings |
+
+**Hidden instructions are reported, not blocked.**
+- What is scanned: tool results, and instruction files as they load (`InstructionsLoaded`). The scan runs on your machine.
+- What it looks for:
+  - invisible Unicode: tag characters, bidi controls, runs of zero-width characters;
+  - phrasing aimed at the model, such as "ignore previous instructions" or "do not tell the user".
+- These hooks run in the background, so they cannot change what Claude reads.
+- It is a heuristic. Text written to avoid those patterns gets past it.
 
 Requires Claude Code 2.1.197 or later for the plugin (tested on 2.1.197 and 2.1.329; plugin 0.1.1 needed 2.1.271 for `userConfig` options). On the first session, a pre-tool hook waits at most 3 s for the binary download: a call made before it finishes is not checked. `onFailure: "block"` (settings-file install with fail-closed) requires 2.1.295 or later; older versions ignore it.
 

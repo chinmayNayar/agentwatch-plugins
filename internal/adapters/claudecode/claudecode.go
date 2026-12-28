@@ -20,6 +20,9 @@ var kinds = map[string]string{
 	"SessionEnd":         event.SessionEnd,
 	"Notification":       event.Notification,
 	"PreCompact":         event.Compact,
+	"InstructionsLoaded": event.InstructionsLoaded,
+	"ConfigChange":       event.ConfigChange,
+	"PermissionDenied":   event.PermissionDenied,
 }
 
 // Parse turns a Claude Code stdin payload into an Event.
@@ -66,6 +69,19 @@ func Parse(raw map[string]any) *event.Event {
 		ev.OutputBytes = len(ev.Output)
 	case event.Notification:
 		ev.Output = common.Str(raw, "message")
+	case event.Prompt:
+		ev.CanBlock = true // decision "block" ends the turn (hooks reference)
+	case event.InstructionsLoaded:
+		ev.Path = common.Str(raw, "file_path")
+		ev.MemoryType = common.Str(raw, "memory_type")
+		ev.LoadReason = common.Str(raw, "load_reason")
+	case event.ConfigChange:
+		ev.Path = common.Str(raw, "file_path")
+		ev.ConfigSource = common.Str(raw, "source")
+		// Claude Code ignores a block on policy (managed) settings changes.
+		ev.CanBlock = ev.ConfigSource != "policy_settings"
+	case event.PermissionDenied:
+		ev.Error = common.Str(raw, "reason")
 	}
 	return ev
 }
@@ -73,7 +89,16 @@ func Parse(raw map[string]any) *event.Event {
 // Render prints Claude Code's answer. ALLOW is no decision: an AgentWatch
 // allow must never skip Claude Code's own permission prompt.
 func Render(ev *event.Event, v event.Verdict) []byte {
-	if ev.Kind != event.PreTool {
+	switch ev.Kind {
+	case event.Prompt, event.ConfigChange:
+		// Both take a top-level decision. Only a deny prints anything: a
+		// dry_run note must not reach the model as context for a prompt.
+		if v.Decision != event.Deny || !ev.CanBlock {
+			return nil
+		}
+		return common.Marshal(map[string]any{"decision": "block", "reason": v.Reason})
+	case event.PreTool:
+	default:
 		return nil
 	}
 	out := map[string]any{"hookEventName": "PreToolUse"}

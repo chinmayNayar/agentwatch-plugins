@@ -17,7 +17,12 @@ const (
 	SubagentStop    = "subagent_stop"
 	Notification    = "notification"
 	Compact         = "compact"
-	Ignored         = "ignored"
+	// Claude Code only: an instruction file (CLAUDE.md, rules) was loaded,
+	// settings changed on disk, or Claude Code refused a call.
+	InstructionsLoaded = "instructions_loaded"
+	ConfigChange       = "config_change"
+	PermissionDenied   = "permission_denied"
+	Ignored            = "ignored"
 )
 
 // Tool classes. Unknown tools are classed Shell so they get a server check.
@@ -57,6 +62,12 @@ type Event struct {
 	Error          string
 	Interrupted    bool
 	EndReason      string
+	// ConfigSource is ConfigChange's source (user_settings, project_settings,
+	// local_settings, policy_settings, skills). MemoryType and LoadReason come
+	// from InstructionsLoaded. Path holds the file of either event.
+	ConfigSource string
+	MemoryType   string
+	LoadReason   string
 	// CanBlock is true when the client honours a deny for this event.
 	CanBlock bool
 }
@@ -78,6 +89,7 @@ const (
 	SrcSelfProtect = "self_protect" // always enforced
 	SrcIsolated    = "isolated"     // passport isolated / run killed
 	SrcFailMode    = "fail_mode"    // server unavailable
+	SrcLocalScan   = "local_scan"   // an on-device content check (secret in a prompt, settings tamper)
 	SrcPassthrough = "passthrough"  // event cannot block / nothing to decide
 )
 

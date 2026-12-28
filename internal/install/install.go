@@ -328,13 +328,18 @@ type hookSpec struct {
 
 var claudeEvents = []hookSpec{
 	{"SessionStart", false, false, 5, false},
-	{"UserPromptSubmit", false, true, 10, false},
+	// Synchronous: a secret in the prompt can be blocked in enforce mode.
+	{"UserPromptSubmit", false, false, 5, false},
 	{"PreToolUse", true, false, 5, true},
 	{"PostToolUse", true, true, 10, false},
 	{"PostToolUseFailure", true, true, 10, false},
+	{"PermissionDenied", false, true, 10, false},
 	{"Stop", false, true, 10, false},
 	{"SubagentStop", false, true, 10, false},
 	{"PreCompact", false, true, 10, false},
+	{"InstructionsLoaded", false, true, 10, false},
+	// Synchronous: enforce mode refuses a reload that removes AgentWatch.
+	{"ConfigChange", false, false, 5, false},
 	{"SessionEnd", false, false, 2, false},
 }
 

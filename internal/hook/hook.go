@@ -33,6 +33,7 @@ import (
 	"github.com/chinmayNayar/agentwatch-plugins/internal/event"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/policy"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/redact"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/scan"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/spool"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/state"
 )
@@ -204,7 +205,22 @@ func (e *engine) handle() []byte {
 		}
 	case event.Prompt:
 		e.checkBypass()
-		e.report("user_prompt", map[string]any{"prompt": e.textField(ev.Prompt)}, nil, "")
+		in := map[string]any{"prompt": e.textField(ev.Prompt)}
+		v := e.promptScan()
+		if len(v.Kinds) > 0 {
+			in["secret_kinds"] = v.Kinds
+		}
+		e.report("user_prompt", in, nil, "")
+		if v.Verdict.Decision != event.NoDecision {
+			return adapters.Render(ev, v.Verdict)
+		}
+	case event.InstructionsLoaded:
+		e.instructionsLoaded()
+	case event.ConfigChange:
+		return adapters.Render(ev, e.configChange())
+	case event.PermissionDenied:
+		e.report("permission_denied", e.toolInputFrom(map[string]any{"decision": event.Deny, "source": "client"}),
+			nil, redact.Truncate(redact.String(ev.Error), 300))
 	case event.PreTool:
 		return e.preTool()
 	case event.PostTool, event.PostToolFailure:
@@ -593,6 +609,13 @@ func (e *engine) postTool() {
 		if k != "output" {
 			in["result"].(map[string]any)[k] = v
 		}
+	}
+	if markers := scan.Injection(ev.Output); len(markers) > 0 {
+		// Content stays on the machine; the console gets the marker names.
+		in["injection_markers"] = markers
+		e.securityEvent("tool_output_injection_suspected", map[string]any{"tool": ev.ToolName,
+			"mcp_server": ev.MCPServer, "markers": markers,
+			"summary": "a tool result holds text that looks like instructions to the agent"})
 	}
 	errMsg := ""
 	if ev.Kind == event.PostToolFailure {
