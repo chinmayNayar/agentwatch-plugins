@@ -334,6 +334,7 @@ var claudeEvents = []hookSpec{
 	{"PostToolUse", true, true, 10, false},
 	{"PostToolUseFailure", true, true, 10, false},
 	{"PermissionDenied", false, true, 10, false},
+	{"PermissionRequest", false, true, 10, false},
 	{"Stop", false, true, 10, false},
 	{"SubagentStop", false, true, 10, false},
 	{"PreCompact", false, true, 10, false},

@@ -23,6 +23,7 @@ var kinds = map[string]string{
 	"InstructionsLoaded": event.InstructionsLoaded,
 	"ConfigChange":       event.ConfigChange,
 	"PermissionDenied":   event.PermissionDenied,
+	"PermissionRequest":  event.PermissionRequest,
 }
 
 // Parse turns a Claude Code stdin payload into an Event.

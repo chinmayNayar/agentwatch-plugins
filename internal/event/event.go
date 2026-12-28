@@ -22,7 +22,14 @@ const (
 	InstructionsLoaded = "instructions_loaded"
 	ConfigChange       = "config_change"
 	PermissionDenied   = "permission_denied"
-	Ignored            = "ignored"
+	// PermissionRequest fires right before Claude Code shows its own
+	// permission prompt to the user — distinct from PreTool, which is
+	// AgentWatch's own check and runs earlier, and from PermissionDenied,
+	// which fires after the user (or a rule) has already said no. It cannot
+	// block; it only lets the audit trail see every call the user was asked
+	// about, not just the ones AgentWatch itself denied, held or asked about.
+	PermissionRequest = "permission_request"
+	Ignored           = "ignored"
 )
 
 // Tool classes. Unknown tools are classed Shell so they get a server check.
