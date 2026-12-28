@@ -57,6 +57,7 @@ func Parse(raw map[string]any) *event.Event {
 		resp := raw["tool_response"]
 		ev.Output = common.Text(resp)
 		ev.OutputBytes = len(ev.Output)
+		ev.RawOutput = resp
 		if m, ok := resp.(map[string]any); ok {
 			ev.ExitCode = common.Int(m, "exit_code", "exitCode", "returncode")
 			ev.Interrupted = ev.Interrupted || common.Bool(m, "interrupted")
@@ -97,6 +98,17 @@ func Render(ev *event.Event, v event.Verdict) []byte {
 			return nil
 		}
 		return common.Marshal(map[string]any{"decision": "block", "reason": v.Reason})
+	case event.PostTool, event.PostToolFailure:
+		// The tool already ran; there is nothing left to allow or deny.
+		// updatedToolOutput is the only lever PostToolUse has, and only
+		// Scrub (with UpdatedOutput set) ever asks for it — dry_run's
+		// downgrade drops UpdatedOutput, so this never fires there.
+		if v.Decision != event.Scrub || v.UpdatedOutput == nil {
+			return nil
+		}
+		return common.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+			"hookEventName": "PostToolUse", "additionalContext": v.Reason, "updatedToolOutput": v.UpdatedOutput,
+		}})
 	case event.PreTool:
 	default:
 		return nil

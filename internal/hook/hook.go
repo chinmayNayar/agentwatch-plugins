@@ -224,7 +224,7 @@ func (e *engine) handle() []byte {
 	case event.PreTool:
 		return e.preTool()
 	case event.PostTool, event.PostToolFailure:
-		e.postTool()
+		return e.postTool()
 	case event.Response, event.Stop, event.SubagentStop:
 		typ := map[string]string{event.Response: "llm_call", event.Stop: "turn_end", event.SubagentStop: "subagent_stop"}[ev.Kind]
 		e.report(typ, map[string]any{"text": e.textField(ev.Output)}, nil, "")
@@ -570,7 +570,21 @@ func (e *engine) pendingKey() string {
 
 // ---- post-tool / reports -------------------------------------------------------
 
-func (e *engine) postTool() {
+// hasInvisibleMarker reports whether markers (from scan.Injection) include a
+// purely invisible-character finding — tag characters, bidi overrides, or
+// zero-width characters. Those are the only kinds a strip ever touches: they
+// have no legitimate rendering purpose, unlike the phrase-based Instruction
+// marker or EncodedBlob, which can have legitimate matches.
+func hasInvisibleMarker(markers []string) bool {
+	for _, m := range markers {
+		if m == scan.UnicodeTags || m == scan.BidiControl || m == scan.ZeroWidth {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *engine) postTool() []byte {
 	ev := e.ev
 	key := e.pendingKey()
 	var p state.Pending
@@ -610,11 +624,31 @@ func (e *engine) postTool() {
 			in["result"].(map[string]any)[k] = v
 		}
 	}
+	verdictOut := event.Verdict{Decision: event.NoDecision}
 	if markers := scan.Injection(ev.Output); len(markers) > 0 {
 		// Content stays on the machine; the console gets the marker names.
 		in["injection_markers"] = markers
+		stripped := false
+		if hasInvisibleMarker(markers) {
+			// Invisible characters have no legitimate rendering purpose, so
+			// enforce mode doesn't just report them: it rewrites what the
+			// model actually sees via updatedToolOutput (code.claude.com
+			// /docs/en/hooks), after the tool has already run. dry_run keeps
+			// today's report-only behavior, same as every other on-device
+			// check; ApplyMode (via the Scrub branch) handles that split.
+			if cleaned, changed := scan.StripInvisibleDeep(ev.RawOutput); changed {
+				v := event.Verdict{Decision: event.Scrub, Source: event.SrcLocalScan,
+					Reason:        "AgentWatch removed hidden characters from this tool result before showing it to you.",
+					UpdatedOutput: cleaned}
+				final, _ := policy.ApplyMode(e.cfg, v)
+				if final.Decision == event.Scrub && final.UpdatedOutput != nil {
+					verdictOut = final
+					stripped = true
+				}
+			}
+		}
 		e.securityEvent("tool_output_injection_suspected", map[string]any{"tool": ev.ToolName,
-			"mcp_server": ev.MCPServer, "markers": markers,
+			"mcp_server": ev.MCPServer, "markers": markers, "stripped": stripped,
 			"summary": "a tool result holds text that looks like instructions to the agent"})
 	}
 	errMsg := ""
@@ -622,6 +656,7 @@ func (e *engine) postTool() {
 		errMsg = redact.Truncate(redact.String(ev.Error), 300)
 	}
 	e.report("tool_call", in, out, errMsg)
+	return adapters.Render(ev, verdictOut)
 }
 
 func (e *engine) toolInput(v event.Verdict, note string) map[string]any {

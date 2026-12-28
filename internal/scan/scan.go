@@ -8,6 +8,8 @@
 package scan
 
 import (
+	"strings"
+
 	"github.com/chinmayNayar/agentwatch-plugins/internal/lazyre"
 )
 
@@ -70,4 +72,79 @@ func Injection(s string) []string {
 		out = append(out, EncodedBlob)
 	}
 	return out
+}
+
+// isInvisible reports whether r is one of the character classes Injection
+// flags as UnicodeTags, BidiControl or ZeroWidth: characters with no
+// legitimate rendering purpose in a tool result, used only to hide text from
+// a human reviewer while the model still reads it.
+func isInvisible(r rune) bool {
+	switch {
+	case r >= 0xE0000 && r <= 0xE007F:
+		return true
+	case (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069):
+		return true
+	case r == 0x200B || r == 0x200C || r == 0x200D || r == 0x2060 || r == 0x2062 || r == 0x2063 || r == 0x2064:
+		return true
+	default:
+		return false
+	}
+}
+
+// StripInvisible removes characters with no legitimate rendering purpose
+// (invisible tag characters, bidi overrides, zero-width characters) and
+// reports whether anything was removed. It deliberately leaves the
+// phrase-based Instruction marker and EncodedBlob alone: both can have
+// legitimate matches, and rewriting or dropping that text risks corrupting
+// output the agent still needs, which a strip of truly invisible characters
+// never does.
+func StripInvisible(s string) (string, bool) {
+	if !strings.ContainsFunc(s, isInvisible) {
+		return s, false
+	}
+	return strings.Map(func(r rune) rune {
+		if isInvisible(r) {
+			return -1
+		}
+		return r
+	}, s), true
+}
+
+// StripInvisibleDeep applies StripInvisible to every string leaf of a value
+// decoded from JSON (string, map[string]any, []any; any other type, such as
+// a number or bool, is returned unchanged), preserving its exact shape.
+// Replacing a PostToolUse tool result needs this: the result can be a plain
+// string or a structured value such as Bash's {stdout, stderr, ...}, and
+// Claude Code requires the replacement to match the original's shape.
+func StripInvisibleDeep(v any) (any, bool) {
+	switch t := v.(type) {
+	case string:
+		return StripInvisible(t)
+	case map[string]any:
+		changed := false
+		out := make(map[string]any, len(t))
+		for k, val := range t {
+			cleaned, c := StripInvisibleDeep(val)
+			out[k] = cleaned
+			changed = changed || c
+		}
+		if !changed {
+			return v, false
+		}
+		return out, true
+	case []any:
+		changed := false
+		out := make([]any, len(t))
+		for i, val := range t {
+			cleaned, c := StripInvisibleDeep(val)
+			out[i] = cleaned
+			changed = changed || c
+		}
+		if !changed {
+			return v, false
+		}
+		return out, true
+	default:
+		return v, false
+	}
 }

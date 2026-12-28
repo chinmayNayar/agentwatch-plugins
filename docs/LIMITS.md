@@ -48,12 +48,14 @@ This page lists, per client, where blocking stops. Read it before you rely on `e
 | Approval-bypass launches are **reported** (`permission_mode: bypassPermissions`, launch flags) | They are not prevented: the hooks still run and still block in `enforce` |
 | A settings reload that removes AgentWatch's hooks or switches all hooks off (`ConfigChange`, `enforce`): the session keeps its hooks | A change to managed (`policy_settings`) files: Claude Code does not let a hook refuse it, so it is only reported. A new session loads the new settings |
 
-**Hidden instructions are reported, not blocked.**
+**Hidden instructions: invisible Unicode in a tool result is removed in `enforce`; everything else is reported, not blocked.**
 - What is scanned: tool results, and instruction files as they load (`InstructionsLoaded`). The scan runs on your machine.
 - What it looks for:
   - invisible Unicode: tag characters, bidi controls, runs of zero-width characters;
-  - phrasing aimed at the model, such as "ignore previous instructions" or "do not tell the user".
-- These hooks run in the background, so they cannot change what Claude reads.
+  - phrasing aimed at the model, such as "ignore previous instructions" or "do not tell the user";
+  - a long base64 or hex run (reported only alongside one of the above — alone it is too common).
+- In `enforce`, a tool result with invisible Unicode has those characters removed via Claude Code's `updatedToolOutput` (requires 2.1.x with `PostToolUse` output-replacement support) before the model reads it; the finding is still reported either way. `dry_run` only reports it, same as every other on-device check. **Only the invisible-Unicode kind is ever rewritten** — the phrasing- and blob-based kinds, and anything found by `InstructionsLoaded`, are report-only: both can have legitimate matches, and rewriting that text risks corrupting output the agent still needs.
+- These hooks run in the background and cannot see what another `PostToolUse` hook does with the same call. If something else already changed what Claude reads before this hook's own rewrite takes effect, AgentWatch has no way to know that happened: Claude Code does not expose one hook's `updatedToolOutput` to another.
 - It is a heuristic. Text written to avoid those patterns gets past it.
 
 Requires Claude Code 2.1.197 or later for the plugin (tested on 2.1.197 and 2.1.329; plugin 0.1.1 needed 2.1.271 for `userConfig` options). On the first session, a pre-tool hook waits at most 3 s for the binary download: a call made before it finishes is not checked. `onFailure: "block"` (settings-file install with fail-closed) requires 2.1.295 or later; older versions ignore it.
