@@ -221,6 +221,12 @@ func (e *engine) handle() []byte {
 	case event.PermissionDenied:
 		e.report("permission_denied", e.toolInputFrom(map[string]any{"decision": event.Deny, "source": "client"}),
 			nil, redact.Truncate(redact.String(ev.Error), 300))
+	case event.PermissionRequest:
+		// Cannot block: by the time this fires Claude Code is already about
+		// to ask the human. Report-only, so the audit trail sees every call
+		// the user was asked about, not just the ones AgentWatch itself
+		// denied, held or asked about.
+		e.report("permission_requested", e.toolInputFrom(map[string]any{"decision": "ask", "source": "client"}), nil, "")
 	case event.PreTool:
 		return e.preTool()
 	case event.PostTool, event.PostToolFailure:
