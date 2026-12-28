@@ -57,11 +57,16 @@ type Event struct {
 	Prompt         string // local only; hashed + length unless content capture is on
 	Output         string // tool output; local only unless content capture is on
 	OutputBytes    int
-	ExitCode       *int
-	DurationMS     *int
-	Error          string
-	Interrupted    bool
-	EndReason      string
+	// RawOutput is the PostToolUse tool_response exactly as the client sent
+	// it (a string, or a structured value such as Bash's {stdout, stderr,
+	// ...}). Output flattens this to text for scanning; RawOutput lets a fix
+	// rewrite just the text inside it while keeping its original shape.
+	RawOutput   any
+	ExitCode    *int
+	DurationMS  *int
+	Error       string
+	Interrupted bool
+	EndReason   string
 	// ConfigSource is ConfigChange's source (user_settings, project_settings,
 	// local_settings, policy_settings, skills). MemoryType and LoadReason come
 	// from InstructionsLoaded. Path holds the file of either event.
@@ -100,6 +105,11 @@ type Verdict struct {
 	Source       string
 	HoldID       string
 	UpdatedInput map[string]any
+	// UpdatedOutput replaces a PostToolUse tool result (Scrub on that event):
+	// a string when the original result was a string, a map when it was
+	// structured. Never set in dry_run — ApplyMode drops it along with every
+	// other field it does not list when it downgrades to a would-have note.
+	UpdatedOutput any
 	// WouldHave is what enforce would have done when dry_run let it through.
 	WouldHave string
 	// ServerDecision is the raw server answer (allow|warn|require_approval|hold|scrub|deny).
