@@ -17,10 +17,8 @@
   "stdout": {
     "hookSpecificOutput": {
       "hookEventName": "PreToolUse",
-      "permissionDecision": "allow",
-      "updatedInput": {
-        "command": "echo [REDACTED]"
-      }
+      "permissionDecision": "deny",
+      "permissionDecisionReason": "AgentWatch redacted secrets: this call contains a secret; re-run without it."
     }
   }
 }

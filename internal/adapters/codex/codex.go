@@ -69,11 +69,23 @@ func Render(ev *event.Event, v event.Verdict) []byte {
 			"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": v.Reason,
 		}})
 	case event.Scrub:
-		// updatedInput for Bash / apply_patch must keep a string `command`.
+		// Codex has no `ask`: silently substituting updatedInput would be an
+		// auto-approve the agent never agreed to, and Codex cannot show it
+		// what was redacted. Deny instead of approving the substitution
+		// (item A6; dry_run never reaches here with a Scrub decision --
+		// ApplyMode already turned it into a plain Allow before Render was
+		// called). When there is nothing to substitute (e.g. the scrub is
+		// of the tool's output, not an input field it can name), the old
+		// fallback reason already explains it and needs no change.
 		if v.UpdatedInput != nil {
 			if _, ok := v.UpdatedInput["command"].(string); ok || (ev.Class != event.ClassShell && ev.ToolName != "apply_patch") {
+				reason := v.Reason
+				if reason == "" {
+					reason = "AgentWatch policy"
+				}
 				return common.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
-					"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": v.UpdatedInput,
+					"hookEventName": "PreToolUse", "permissionDecision": "deny",
+					"permissionDecisionReason": reason + ": this call contains a secret; re-run without it.",
 				}})
 			}
 		}
