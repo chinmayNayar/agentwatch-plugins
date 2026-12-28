@@ -106,6 +106,9 @@ func Run(newClient func(string, string) *client.Client) Report {
 		add(Check{Name: "cli", OK: true, Warn: true, Detail: "agentwatch is not on PATH; run it as " + cmd +
 			", or add it to PATH with: " + cmd + " link"})
 	}
+	for _, c := range managedChecks() {
+		add(c)
+	}
 
 	for _, c := range adapters.Clients {
 		cr := ClientReport{Client: c, Detected: detected(c)}

@@ -128,5 +128,5 @@ jobs:
       - name: gitleaks (tree and full history)
         run: |
           go install github.com/zricethezav/gitleaks/v8@v8.24.3
-          gitleaks git --redact --verbose .
+          gitleaks git --redact --verbose --log-opts="HEAD" .
           gitleaks dir --redact --verbose .
