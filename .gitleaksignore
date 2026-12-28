@@ -1,0 +1,3 @@
+# One finding each, by commit, file, rule and line. Say why.
+# "awet_bad_token_value": the made-up token a test sends to be refused (branch ws/2.2-mdm).
+a4647d3918cf6d1fbe205822435668ef0ca7b428:internal/login/enroll_test.go:generic-api-key:63

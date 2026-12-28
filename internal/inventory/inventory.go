@@ -371,10 +371,8 @@ func (c *collector) server(name, scope, n string, e mcpEntry) {
 		for _, a := range redactArgs(e.Args) {
 			parts = append(parts, c.tidy(a))
 		}
-		parts = append(parts, "env")
-		for _, k := range sortedKeys(e.Env) {
-			parts = append(parts, k) // which variables are set, never their values
-		}
+		// Which variables are set, never their values.
+		parts = append(append(parts, "env"), sortedKeys(e.Env)...)
 		x.Fingerprint = sum(parts...)
 	}
 	if hasSecret(e) {
