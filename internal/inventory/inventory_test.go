@@ -183,6 +183,16 @@ func TestFingerprint(t *testing.T) {
 	}
 }
 
+func TestEitherSlashIsTheSameHome(t *testing.T) {
+	c := collector{home: `C:\Users\alex`}
+	if c.tidy(`C:\Users\alex\bin\x`) != `~\bin\x` || c.tidy("C:/Users/alex/bin/x") != "~/bin/x" {
+		t.Error("the home directory was left in")
+	}
+	if got := source([]string{`C:\nodejs\npx.cmd`, "-y", "@x/pkg"}); got != "npx @x/pkg" {
+		t.Error(got)
+	}
+}
+
 func TestAnUnreadableConfigIsNotAnUninstall(t *testing.T) {
 	setup(t, map[string]string{
 		".cursor/mcp.json":   `{"mcpServers": {`,

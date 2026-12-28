@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -457,9 +458,13 @@ func sum(parts ...string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// tidy makes the same install look the same for two people.
+// tidy makes the same install look the same for two people. A Windows config
+// may write the home directory with either slash.
 func (c *collector) tidy(s string) string {
-	return strings.ReplaceAll(s, c.home, "~")
+	for _, h := range []string{c.home, strings.ReplaceAll(c.home, `\`, "/")} {
+		s = strings.ReplaceAll(s, h, "~")
+	}
+	return s
 }
 
 var systemBins = map[string]bool{"/bin": true, "/usr/bin": true, "/usr/local/bin": true, "/opt/homebrew/bin": true}
@@ -467,8 +472,8 @@ var systemBins = map[string]bool{"/bin": true, "/usr/bin": true, "/usr/local/bin
 // program: /usr/local/bin/npx and /opt/homebrew/bin/npx are the same npx;
 // /tmp/npx is not.
 func (c *collector) program(cmd string) string {
-	if systemBins[filepath.Dir(cmd)] {
-		return filepath.Base(cmd)
+	if systemBins[path.Dir(cmd)] {
+		return path.Base(cmd)
 	}
 	return c.tidy(redact.String(cmd))
 }
@@ -520,7 +525,7 @@ func source(words []string) string {
 	if len(words) == 0 {
 		return ""
 	}
-	prog := strings.TrimSuffix(base(words[0]), ".exe")
+	prog := strings.TrimSuffix(strings.TrimSuffix(base(words[0]), ".exe"), ".cmd")
 	if !readable.MatchString(prog) || opaque(prog) {
 		return ""
 	}
