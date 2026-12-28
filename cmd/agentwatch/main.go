@@ -36,6 +36,7 @@ import (
 	"github.com/chinmayNayar/agentwatch-plugins/internal/flush"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/hook"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/install"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/inventory"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/login"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/mcp"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/status"
@@ -77,6 +78,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	case "status":
 		return cmdStatus(rest, stdout)
+	case "inventory":
+		// Exactly what is sent to POST /devices/inventory, and nothing is sent.
+		in := inventory.Collect()
+		in.DeviceName = config.Load().DeviceName
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(in)
+		return 0
 	case "link":
 		return cmdLink(rest, stdout, stderr)
 	case "mode":
@@ -108,6 +117,7 @@ Usage:
   agentwatch uninstall <client|all> [--project DIR]
   agentwatch doctor [--json]
   agentwatch status [--json]
+  agentwatch inventory            print what is reported about this machine's agents
   agentwatch mode [dry_run|enforce] [--fail-closed|--fail-open] [--strict on|off] [--yes]
   agentwatch link [--dir DIR] [--force]
   agentwatch mcp

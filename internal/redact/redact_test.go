@@ -138,3 +138,13 @@ func TestTruncateKeepsUTF8Whole(t *testing.T) {
 		t.Fatalf("bad truncate: %q", got)
 	}
 }
+
+func TestSecretFieldNamesWithHyphens(t *testing.T) {
+	out := Value(map[string]any{"x-api-key": "abc", "Private-Key": "abc", "monkey": "abc"}).(map[string]any)
+	if out["x-api-key"] == "abc" || out["Private-Key"] == "abc" {
+		t.Errorf("a header-style secret name was not recognised: %v", out)
+	}
+	if out["monkey"] != "abc" {
+		t.Error("an ordinary field was hidden")
+	}
+}

@@ -7,12 +7,15 @@ package flush
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/chinmayNayar/agentwatch-plugins/internal/adapters"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/client"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/config"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/install"
+	"github.com/chinmayNayar/agentwatch-plugins/internal/inventory"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/spool"
 	"github.com/chinmayNayar/agentwatch-plugins/internal/state"
 )
@@ -21,12 +24,17 @@ var (
 	MaxRun            = 2 * time.Minute
 	HeartbeatEvery    = time.Minute
 	PolicyActiveSince = 10 * time.Minute
+	// Config files are looked at this often, and an unchanged inventory is
+	// sent again this often.
+	InventoryEvery  = 10 * time.Minute
+	InventoryResend = 24 * time.Hour
 )
 
 // Result of one flush.
 type Result struct {
 	Sent, Dead int
 	Heartbeat  bool
+	Inventory  bool
 	Err        string
 }
 
@@ -68,7 +76,38 @@ func Run(newClient func(string, string) *client.Client) Result {
 			res.Heartbeat = true
 		}
 	}
+	res.Inventory = Inventory(ctx, api, cfg)
 	return res
+}
+
+// Inventory reports what is installed on this machine when it changed, and
+// once a day. It says whether it sent a report.
+func Inventory(ctx context.Context, api *client.Client, cfg *config.Config) bool {
+	if (cfg.Inventory != nil && !*cfg.Inventory) || time.Since(state.ReadStamp("inventory-checked")) < InventoryEvery {
+		return false
+	}
+	state.WriteStamp("inventory-checked")
+	in := inventory.Collect()
+	in.DeviceName = cfg.DeviceName
+	b, err := json.Marshal(in)
+	if err != nil {
+		return false
+	}
+	last := filepath.Join(config.StateDir(), "inventory-hash")
+	hash := state.Hash(string(b))
+	if old, err := os.ReadFile(last); err == nil && string(old) == hash &&
+		time.Since(state.ReadStamp("inventory-sent")) < InventoryResend {
+		return false
+	}
+	ictx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	// An API without this endpoint refuses it; the next check asks again.
+	if err := api.Inventory(ictx, in); err != nil {
+		return false
+	}
+	_ = config.WriteFileAtomic(last, []byte(hash), 0o600)
+	state.WriteStamp("inventory-sent")
+	return true
 }
 
 func send(ctx context.Context, api *client.Client, cfg *config.Config, r spool.Record) spool.SendResult {

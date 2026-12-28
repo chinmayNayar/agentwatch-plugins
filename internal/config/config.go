@@ -52,6 +52,9 @@ type Config struct {
 	// SelfProtect defaults to true; only the config file (which the agent
 	// cannot write) can turn it off.
 	SelfProtect *bool `json:"self_protect,omitempty"`
+	// Inventory reports which agents, MCP servers, plugins, skills and hooks
+	// are installed (names and fingerprints). Defaults to true.
+	Inventory *bool `json:"inventory,omitempty"`
 	// AgentNames overrides the "<client>@<user>" name per client, e.g.
 	// {"cursor": "cursor"} keeps a pre-sensor agent name.
 	AgentNames map[string]string `json:"agent_names,omitempty"`

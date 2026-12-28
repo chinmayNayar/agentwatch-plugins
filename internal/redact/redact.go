@@ -77,7 +77,7 @@ func String(s string) string {
 	return out
 }
 
-var sensitiveKey = lazyre.New(`(?i)(secret|token|password|passwd|api_?key|apikey|private_?key|access_?key|credential|authorization|cookie|session_?key|client_?secret)`)
+var sensitiveKey = lazyre.New(`(?i)(secret|token|password|passwd|api[_-]?key|private[_-]?key|access[_-]?key|credential|authorization|cookie|session[_-]?key)`)
 
 // SensitiveKey reports whether a map key names a secret by itself.
 func SensitiveKey(k string) bool { return sensitiveKey.MatchString(k) }
